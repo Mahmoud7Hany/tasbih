@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!-- dir="ltr" على مستوى الصفحة عمداً: dir="rtl" يزحزح مشهد Flutter
+     (flt-glass-pane) خارج الشاشة في رندر HTML فتظهر صفحة بيضاء.
+     التطبيق نفسه عربي RTL بالكامل من الداخل عبر Directionality في main.dart. -->
+<html lang="ar" dir="ltr">
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="عداد أذكار عربي يعمل أوفلاين بالكامل، بدون حساب وبدون إنترنت">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0E7C5B">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="سبحة">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>سبحة إلكترونية ذكية</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    /* شاشة تحميل بسيطة وسريعة تظهر قبل تشغيل Flutter */
+    html, body { margin: 0; padding: 0; height: 100%; background: #0E3B2E; }
+    #splash {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: 100%; color: #ffffff; font-family: system-ui, -apple-system, sans-serif;
+      direction: rtl; text-align: center;
+    }
+    #splash .beads { font-size: 64px; line-height: 1; animation: pulse 1.6s ease-in-out infinite; }
+    #splash h1 { font-size: 26px; margin: 18px 0 6px; font-weight: 700; }
+    #splash p { font-size: 15px; opacity: 0.8; margin: 0; }
+    #splash .bar { width: 120px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.25); margin-top: 24px; overflow: hidden; }
+    #splash .bar div { height: 100%; width: 40%; background: #fff; border-radius: 2px; animation: slide 1.2s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+    @keyframes slide { 0% { transform: translateX(160%); } 100% { transform: translateX(-260%); } }
+  </style>
+</head>
+<body>
+  <div id="splash">
+    <div class="beads">📿</div>
+    <h1>سبحة إلكترونية ذكية</h1>
+    <p>جارٍ التحميل…</p>
+    <div class="bar"><div></div></div>
+  </div>
+  <script>
+    // إشعار تحديث Service Worker: عند تغيّر الـ controller (نسخة جديدة
+    // جاهزة) نُعلم التطبيق فيعرض «يوجد تحديث» بدل كسر أي شيء.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        window.dispatchEvent(new CustomEvent('tasbih-sw-update'));
+      });
+    }
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
