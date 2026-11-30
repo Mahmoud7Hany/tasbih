@@ -46,5 +46,17 @@ class WebApis {
   static Future<void> downloadFile(
       String fileName, List<int> bytes, String mimeType) async {}
   static Future<String?> pickTextFile() async => null;
+
+  /// رسم كارت الإنجاز كـ PNG عبر canvas (خارج الويب: غير مدعوم).
+  static Future<List<int>?> renderShareCardPng({
+    required String dhikrText,
+    required String countText,
+    required String dateText,
+    required int primary,
+    required int container,
+    required int onContainer,
+  }) async =>
+      null;
+
   static void reloadApp() {}
 }

@@ -544,6 +544,7 @@ class _CounterScreenState extends State<CounterScreen> {
 
   Future<void> _showShareDialog(CounterController controller) async {
     final useAr = controller.settings.showArabicDigits;
+    final colors = Theme.of(context).colorScheme;
     final text = controller.share.achievementText(
       dhikrText: controller.currentDhikr.textAr,
       count: controller.counter.count,
@@ -593,7 +594,17 @@ class _CounterScreenState extends State<CounterScreen> {
           ),
           FilledButton(
             onPressed: () async {
-              final bytes = await capturePng(_shareKey);
+              final bytes = await controller.share.captureShareImage(
+                _shareKey,
+                dhikrText: controller.currentDhikr.textAr,
+                countText: formatCount(controller.counter.count,
+                    useArabicDigits: useAr),
+                dateText: formatDateAr(DateTime.now(),
+                    useArabicDigits: useAr),
+                primary: colors.primary.value,
+                container: colors.primaryContainer.value,
+                onContainer: colors.onPrimaryContainer.value,
+              );
               if (bytes == null) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -607,7 +618,7 @@ class _CounterScreenState extends State<CounterScreen> {
               if (context.mounted) {
                 Navigator.of(context).pop();
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('تم تحميل صورة الإنجاز')),
+                  const SnackBar(content: Text('تم تنزيل الصورة')),
                 );
               }
             },

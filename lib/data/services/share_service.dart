@@ -6,6 +6,9 @@
 
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
+
+import '../../features/share/share_card.dart';
 import 'web_apis.dart';
 
 class ShareService {
@@ -38,6 +41,39 @@ class ShareService {
     if (await WebApis.shareText(text)) return 'shared';
     if (await WebApis.copyToClipboard(text)) return 'copied';
     return 'failed';
+  }
+
+  /// التقاط صورة كارت الإنجاز PNG: RepaintBoundary أولاً (يشتغل في
+  /// CanvasKit)، ولو فشل أو علّق — رندر HTML لا يدعم `toImage()` أصلاً —
+  /// نرسم الكارت يدوياً على canvas ثنائي الأبعاد. المهلة 3 ثوانٍ حتى
+  /// لا يعلّق الزر أبداً. يرجع بايتات PNG أو null لو تعذّر كل شيء.
+  Future<List<int>?> captureShareImage(
+    GlobalKey boundaryKey, {
+    required String dhikrText,
+    required String countText,
+    required String dateText,
+    required int primary,
+    required int container,
+    required int onContainer,
+  }) async {
+    List<int>? bytes;
+    try {
+      bytes = await capturePng(boundaryKey).timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => null,
+      );
+    } catch (_) {
+      bytes = null;
+    }
+    bytes ??= await WebApis.renderShareCardPng(
+      dhikrText: dhikrText,
+      countText: countText,
+      dateText: dateText,
+      primary: primary,
+      container: container,
+      onContainer: onContainer,
+    );
+    return bytes;
   }
 
   /// تحميل صورة كارت الإنجاز PNG.

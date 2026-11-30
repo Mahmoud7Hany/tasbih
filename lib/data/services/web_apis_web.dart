@@ -4,8 +4,11 @@
 // كل دالة محاطة بـ try/catch: الفشل يعطّل الميزة فقط ولا يكسر التطبيق.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:html' as html;
 import 'dart:js_util' as js_util;
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 class WebApis {
@@ -249,6 +252,192 @@ class WebApis {
     } catch (_) {
       // فشل التحميل لا يكسر التطبيق؛ الواجهة تعرض رسالة.
     }
+  }
+
+  /// رسم كارت الإنجاز كـ PNG عبر canvas ثنائي الأبعاد (بديل RepaintBoundary).
+  /// رندر HTML لا يدعم `toImage()` أصلاً (يعلّق أو يرمي)، فهذا البديل
+  /// يرسم نفس الكارت يدوياً: خلفية مستديرة + قوس حبات + النصوص العربية
+  /// (المتصفح يشكّل العربية في fillText، والخط العربي محمّل في الصفحة).
+  /// الألوان كـ int بصيغة 0xAARRGGBB. يرجع بايتات PNG أو null.
+  static Future<List<int>?> renderShareCardPng({
+    required String dhikrText,
+    required String countText,
+    required String dateText,
+    required int primary,
+    required int container,
+    required int onContainer,
+  }) async {
+    try {
+      const scale = 2;
+      const cardW = 340 * scale; // 680
+      const pad = 24 * scale; // 48
+      const maxTextW = cardW - pad * 2; // 584
+      const arcH = 44 * scale; // 88
+      const gap1 = 8 * scale; // 16
+      const gap2 = 12 * scale; // 24
+      const gap3 = 12 * scale; // 24
+      const gap4 = 4 * scale; // 8
+      const dhikrPx = 26 * scale; // 52
+      const countPx = 52 * scale; // 104
+      const labelPx = 18 * scale; // 36
+      const datePx = 15 * scale; // 30
+      const footerPx = 13 * scale; // 26
+      const fontFamily = '"Noto Sans Arabic", sans-serif';
+
+      // تحميل الخط العربي قبل الرسم (مهلة قصيرة؛ الفشل لا يمنع الرسم).
+      // ‏load ليست في واجهة FontFaceSet في dart:html هنا، فنناديها عبر js.
+      try {
+        final fonts = html.document.fonts;
+        if (fonts != null) {
+          await js_util
+              .promiseToFuture(js_util.callMethod(fonts, 'load',
+                  ['bold ${dhikrPx}px $fontFamily', dhikrText]))
+              .timeout(const Duration(seconds: 2));
+        }
+      } catch (_) {}
+
+      // قياس وتقسيم نص الذكر على أسطر.
+      final measure = html.CanvasElement(width: 10, height: 10);
+      final mctx = measure.context2D;
+      mctx.font = 'bold ${dhikrPx}px $fontFamily';
+      final lines = _wrapText(mctx, dhikrText, maxTextW.toDouble());
+      final lineH = (dhikrPx * 1.4).round();
+      final countH = (countPx * 1.2).round();
+      final labelH = (labelPx * 1.4).round();
+      final dateH = (datePx * 1.4).round();
+      final footerH = (footerPx * 1.4).round();
+      final contentH = arcH +
+          gap1 +
+          lines.length * lineH +
+          gap2 +
+          countH +
+          labelH +
+          gap3 +
+          dateH +
+          gap4 +
+          footerH;
+      final cardH = pad + contentH + pad;
+
+      final canvas = html.CanvasElement(width: cardW, height: cardH);
+      final ctx = canvas.context2D;
+      ctx.direction = 'rtl';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // الخلفية المستديرة.
+      ctx.fillStyle = _css(container);
+      ctx.beginPath();
+      _roundRectPath(ctx, 0, 0, cardW.toDouble(), cardH.toDouble(),
+          (24 * scale).toDouble());
+      ctx.fill();
+
+      // قوس الحبات (9 حبات، مثل _BeadsArcPainter في ShareCard).
+      const centerX = cardW / 2;
+      const centerY = pad + arcH + 10 * scale;
+      const radius = cardW / 2 - 6 * scale;
+      for (var i = 0; i < 9; i++) {
+        final angle = math.pi + (i / 8) * math.pi;
+        final x = centerX + radius * math.cos(angle);
+        final y = centerY + radius * math.sin(angle) * 0.45;
+        ctx.beginPath();
+        ctx.fillStyle = _cssWithAlpha(primary, 0.55 + i * 0.05);
+        ctx.arc(x, y, 6 * scale, 0, math.pi * 2);
+        ctx.fill();
+      }
+
+      var y = (pad + arcH + gap1 + lineH / 2).toDouble();
+      ctx.fillStyle = _css(onContainer);
+      ctx.font = 'bold ${dhikrPx}px $fontFamily';
+      for (final line in lines) {
+        ctx.fillText(line, centerX, y);
+        y += lineH;
+      }
+      y += gap2 + countH / 2;
+      ctx.fillStyle = _css(primary);
+      ctx.font = 'bold ${countPx}px $fontFamily';
+      ctx.fillText(countText, centerX, y);
+      y += countH / 2 + labelH / 2;
+      ctx.fillStyle = _css(onContainer);
+      ctx.font = '${labelPx}px $fontFamily';
+      ctx.fillText('تسبيحة', centerX, y);
+      y += labelH / 2 + gap3 + dateH / 2;
+      ctx.font = '${datePx}px $fontFamily';
+      ctx.fillText(dateText, centerX, y);
+      y += dateH / 2 + gap4 + footerH / 2;
+      ctx.font = '${footerPx}px $fontFamily';
+      ctx.fillStyle = _cssWithAlpha(onContainer, 0.7);
+      ctx.fillText('سبحة إلكترونية ذكية', centerX, y);
+
+      final dataUrl = canvas.toDataUrl('image/png');
+      return base64Decode(dataUrl.split(',').last);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _css(int argb) =>
+      '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
+  static String _cssWithAlpha(int argb, double alpha) {
+    final r = (argb >> 16) & 0xFF;
+    final g = (argb >> 8) & 0xFF;
+    final b = argb & 0xFF;
+    return 'rgba($r, $g, $b, $alpha)';
+  }
+
+  static void _roundRectPath(html.CanvasRenderingContext2D ctx, double x,
+      double y, double w, double h, double r) {
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+  }
+
+  static double _textWidth(
+          html.CanvasRenderingContext2D ctx, String text) =>
+      (ctx.measureText(text).width ?? 0).toDouble();
+
+  static List<String> _wrapText(
+      html.CanvasRenderingContext2D ctx, String text, double maxWidth) {
+    final words = text.split(' ');
+    final lines = <String>[];
+    var current = '';
+    for (final word in words) {
+      final trial = current.isEmpty ? word : '$current $word';
+      if (_textWidth(ctx, trial) <= maxWidth || current.isEmpty) {
+        current = trial;
+      } else {
+        lines.add(current);
+        current = word;
+      }
+    }
+    if (current.isNotEmpty) lines.add(current);
+    // كلمة واحدة أطول من السطر: قسّمها بالحروف.
+    final out = <String>[];
+    for (final line in lines) {
+      if (_textWidth(ctx, line) <= maxWidth) {
+        out.add(line);
+      } else {
+        var chunk = '';
+        for (final ch in line.split('')) {
+          final trial = chunk + ch;
+          if (_textWidth(ctx, trial) > maxWidth && chunk.isNotEmpty) {
+            out.add(chunk);
+            chunk = ch;
+          } else {
+            chunk = trial;
+          }
+        }
+        if (chunk.isNotEmpty) out.add(chunk);
+      }
+    }
+    return out.isEmpty ? <String>[text] : out;
   }
 
   /// اختيار ملف نصي (للاستيراد) عبر <input type=file> مخفي.
