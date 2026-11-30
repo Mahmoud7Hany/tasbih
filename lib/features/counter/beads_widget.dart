@@ -5,14 +5,18 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+import '../../core/utils/arabic_numbers.dart';
+
 class BeadsWidget extends StatelessWidget {
   final double progress; // 0.0 .. 1.0
   final int totalBeads;
   final bool reduceAnimations;
+  final bool useArabicDigits;
 
   const BeadsWidget({
     super.key,
     required this.progress,
+    required this.useArabicDigits,
     this.totalBeads = 33,
     this.reduceAnimations = false,
   });
@@ -32,7 +36,7 @@ class BeadsWidget extends StatelessWidget {
         ),
         child: Center(
           child: Text(
-            '${(progress * 100).round()}٪',
+            '${formatCount((progress * 100).round(), useArabicDigits: useArabicDigits)}٪',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,

@@ -79,7 +79,8 @@ class SettingsScreen extends StatelessWidget {
                           min: 0.85,
                           max: 1.4,
                           divisions: 11,
-                          label: '${(s.fontScale * 100).round()}٪',
+                          label:
+                              '${formatCount((s.fontScale * 100).round(), useArabicDigits: s.showArabicDigits)}٪',
                           onChanged: (v) => controller.updateSettings(
                               s.copyWith(fontScale: v)),
                         ),

@@ -173,7 +173,9 @@ class _CounterScreenState extends State<CounterScreen> {
                   ),
                 const SizedBox(height: 6),
                 if (!s.reduceAnimations)
-                  BeadsWidget(progress: controller.counter.progress),
+                  BeadsWidget(
+                      progress: controller.counter.progress,
+                      useArabicDigits: useAr),
                 const SizedBox(height: 10),
                 TasbihButton(
                   enabled: !(controller.mode == CountMode.auto &&
