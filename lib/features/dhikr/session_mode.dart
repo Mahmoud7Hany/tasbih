@@ -92,8 +92,8 @@ class _SessionModeScreenState extends State<SessionModeScreen> {
                     }
                   },
             icon: const Icon(Icons.play_arrow),
-            label: Text(
-                'ابدأ الجلسة (${_selected.length} أذكار)'),
+            label: IgnorePointer(child: Text(
+                'ابدأ الجلسة (${_selected.length} أذكار)')),
           ),
           const SizedBox(height: 24),
         ],

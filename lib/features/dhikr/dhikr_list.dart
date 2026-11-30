@@ -50,7 +50,7 @@ class DhikrListScreen extends StatelessWidget {
                                 }
                               },
                               icon: const Icon(Icons.wb_sunny),
-                              label: const Text('أذكار الصباح'),
+                              label: const IgnorePointer(child: Text('أذكار الصباح')),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -64,7 +64,7 @@ class DhikrListScreen extends StatelessWidget {
                                 }
                               },
                               icon: const Icon(Icons.nights_stay),
-                              label: const Text('أذكار المساء'),
+                              label: const IgnorePointer(child: Text('أذكار المساء')),
                             ),
                           ),
                         ],
@@ -78,7 +78,7 @@ class DhikrListScreen extends StatelessWidget {
                           );
                         },
                         icon: const Icon(Icons.playlist_play),
-                        label: const Text('جلسة متسلسلة مخصصة'),
+                        label: const IgnorePointer(child: Text('جلسة متسلسلة مخصصة')),
                       ),
                     ],
                   ),
@@ -115,13 +115,13 @@ class DhikrListScreen extends StatelessWidget {
                       : null,
                   child: ListTile(
                     leading: const Icon(Icons.drag_handle),
-                    title: Text(dhikr.textAr,
-                        style: const TextStyle(fontSize: 18)),
-                    subtitle: Text(
+                    title: IgnorePointer(child: Text(dhikr.textAr,
+                        style: const TextStyle(fontSize: 18))),
+                    subtitle: IgnorePointer(child: Text(
                       dhikr.target == 0
                           ? 'عداد مفتوح'
                           : 'الهدف: ${dhikr.target}',
-                    ),
+                    )),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -167,11 +167,11 @@ class DhikrListScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('إلغاء'),
+            child: const IgnorePointer(child: Text('إلغاء')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('حذف'),
+            child: const IgnorePointer(child: Text('حذف')),
           ),
         ],
       ),
@@ -216,15 +216,15 @@ class DhikrListScreen extends StatelessWidget {
                     children: [
                       for (final option in [33, 99, 100, 0])
                         ChoiceChip(
-                          label: Text(option == 0
+                          label: IgnorePointer(child: Text(option == 0
                               ? 'مفتوح'
-                              : option.toString()),
+                              : option.toString())),
                           selected: target == option,
                           onSelected: (_) =>
                               setState(() => target = option),
                         ),
                       ChoiceChip(
-                        label: const Text('مخصص'),
+                        label: const IgnorePointer(child: Text('مخصص')),
                         selected: target == -1,
                         onSelected: (_) => setState(() => target = -1),
                       ),
@@ -253,7 +253,7 @@ class DhikrListScreen extends StatelessWidget {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('إلغاء'),
+                child: const IgnorePointer(child: Text('إلغاء')),
               ),
               FilledButton(
                 onPressed: () {
@@ -281,7 +281,7 @@ class DhikrListScreen extends StatelessWidget {
                   }
                   Navigator.of(context).pop(true);
                 },
-                child: const Text('حفظ'),
+                child: const IgnorePointer(child: Text('حفظ')),
               ),
             ],
           );

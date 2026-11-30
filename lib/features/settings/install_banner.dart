@@ -78,7 +78,7 @@ class InstallBanner extends StatelessWidget {
             ),
             TextButton(
               onPressed: onAction,
-              child: Text(actionLabel),
+              child: IgnorePointer(child: Text(actionLabel)),
             ),
             if (onClose != null)
               IconButton(
@@ -118,7 +118,7 @@ class UpdateBanner extends StatelessWidget {
               Expanded(child: Text('يوجد تحديث جديد للتطبيق')),
               FilledButton(
                 onPressed: WebApis.reloadApp,
-                child: Text('تحديث الصفحة'),
+                child: IgnorePointer(child: Text('تحديث الصفحة')),
               ),
             ],
           ),

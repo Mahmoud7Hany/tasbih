@@ -108,7 +108,7 @@ class _TasbihButtonState extends State<TasbihButton>
       child: GestureDetector(
         onTap: _press,
         behavior: HitTestBehavior.opaque,
-        child: animated,
+        child: IgnorePointer(child: animated),
       ),
     );
   }

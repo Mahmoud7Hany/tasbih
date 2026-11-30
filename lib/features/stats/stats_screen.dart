@@ -185,7 +185,7 @@ class StatsScreen extends StatelessWidget {
                                   }
                                 },
                                 icon: const Icon(Icons.wb_sunny),
-                                label: const Text('أذكار الصباح'),
+                                label: const IgnorePointer(child: Text('أذكار الصباح')),
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -203,7 +203,7 @@ class StatsScreen extends StatelessWidget {
                                   }
                                 },
                                 icon: const Icon(Icons.nights_stay),
-                                label: const Text('أذكار المساء'),
+                                label: const IgnorePointer(child: Text('أذكار المساء')),
                               ),
                             ),
                           ],
@@ -228,10 +228,10 @@ class StatsScreen extends StatelessWidget {
                   ...controller.sessions.reversed.take(10).map(
                     (session) => Card(
                       child: ListTile(
-                        title: Text(session.dhikrText),
-                        subtitle: Text(
+                        title: IgnorePointer(child: Text(session.dhikrText)),
+                        subtitle: IgnorePointer(child: Text(
                           '${formatDateAr(session.endedAt, useArabicDigits: useAr)} — ${formatTimeAr(session.endedAt, useArabicDigits: useAr)}',
-                        ),
+                        )),
                         trailing: Text(
                           formatCount(session.count,
                               useArabicDigits: useAr),

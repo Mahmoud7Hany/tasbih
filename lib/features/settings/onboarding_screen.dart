@@ -50,7 +50,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               alignment: Alignment.centerLeft,
               child: TextButton(
                 onPressed: widget.onDone,
-                child: const Text('تخطي'),
+                child: const IgnorePointer(child: Text('تخطي')),
               ),
             ),
             Expanded(

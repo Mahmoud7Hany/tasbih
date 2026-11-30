@@ -4,6 +4,8 @@
 // (أو نشاركه كنص معه) — في الويب لا توجد مشاركة ملفات موثوقة
 // بدون خادم، فالتحميل هو البديل الصادق.
 
+import 'dart:convert';
+
 import 'web_apis.dart';
 
 class ShareService {
@@ -46,9 +48,13 @@ class ShareService {
   }
 
   /// تحميل نسخة احتياطية JSON.
+  /// ملاحظة: لازم الترميز UTF-8 (utf8.encode) — لا `codeUnits` أبداً:
+  /// codeUnits وحدات UTF-16، والحرف العربي فيها أكبر من 255، فحشوه
+  /// في بايتات كان بيقطع البايت العالي ويحوّل «سبحان الله» إلى
+  /// "3(-'F 'DDG" (latin1/cp1256) في الملف.
   Future<void> downloadBackup(String json) async {
     final stamp = DateTime.now().toIso8601String().substring(0, 10);
     await WebApis.downloadFile(
-        'tasbih-backup-$stamp.json', json.codeUnits, 'application/json');
+        'tasbih-backup-$stamp.json', utf8.encode(json), 'application/json');
   }
 }

@@ -60,8 +60,8 @@ class SettingsScreen extends StatelessWidget {
                     children: [
                       for (final theme in ColorTheme.values)
                         ChoiceChip(
-                          label: Text(
-                              AppTheme.colorThemeName(theme, true)),
+                          label: IgnorePointer(child: Text(
+                              AppTheme.colorThemeName(theme, true))),
                           selected: s.colorTheme == theme,
                           onSelected: (_) => controller.updateSettings(
                               s.copyWith(colorTheme: theme)),
@@ -177,14 +177,14 @@ class SettingsScreen extends StatelessWidget {
                     children: [
                       for (final option in [0.5, 1.0, 2.0])
                         ChoiceChip(
-                          label: Text(
-                              '${formatDecimal(option, useArabicDigits: useAr)} ث'),
+                          label: IgnorePointer(child: Text(
+                              '${formatDecimal(option, useArabicDigits: useAr)} ث')),
                           selected:
                               (s.defaultAutoInterval - option).abs() < 0.01,
                           onSelected: (_) => controller.setAutoInterval(option),
                         ),
                       ChoiceChip(
-                        label: const Text('مخصص'),
+                        label: const IgnorePointer(child: Text('مخصص')),
                         selected: ![0.5, 1.0, 2.0]
                             .contains(s.defaultAutoInterval),
                         onSelected: (_) =>
@@ -288,7 +288,7 @@ class SettingsScreen extends StatelessWidget {
                           'الإشعارات شغالة، جزاك الله خيراً');
                     },
                     icon: const Icon(Icons.notifications_active),
-                    label: const Text('جرّب إشعاراً'),
+                    label: const IgnorePointer(child: Text('جرّب إشعاراً')),
                   ),
                 ]),
                 _section(context, 'التثبيت', [
@@ -300,12 +300,12 @@ class SettingsScreen extends StatelessWidget {
                           : Icons.phone_android,
                       color: WebApis.isStandalone ? Colors.green : null,
                     ),
-                    title: Text(WebApis.isStandalone
+                    title: IgnorePointer(child: Text(WebApis.isStandalone
                         ? 'التطبيق مثبّت ويعمل ملء الشاشة'
-                        : 'التطبيق يعمل في المتصفح فقط'),
-                    subtitle: Text(WebApis.isStandalone
+                        : 'التطبيق يعمل في المتصفح فقط')),
+                    subtitle: IgnorePointer(child: Text(WebApis.isStandalone
                         ? 'حالة: مثبّت'
-                        : 'ثبّته عشان يفتح بسرعة ويشتغل أوفلاين'),
+                        : 'ثبّته عشان يفتح بسرعة ويشتغل أوفلاين')),
                   ),
                   Row(
                     children: [
@@ -315,14 +315,14 @@ class SettingsScreen extends StatelessWidget {
                               ? () => WebApis.promptInstall()
                               : null,
                           icon: const Icon(Icons.install_mobile),
-                          label: const Text('ثبّت التطبيق'),
+                          label: const IgnorePointer(child: Text('ثبّت التطبيق')),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () => showInstallHelp(context),
-                          child: const Text('خطوات التثبيت'),
+                          child: const IgnorePointer(child: Text('خطوات التثبيت')),
                         ),
                       ),
                     ],
@@ -331,15 +331,15 @@ class SettingsScreen extends StatelessWidget {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.notifications),
-                    title: const Text('إذن الإشعارات'),
-                    subtitle: Text(_permissionText(
-                        controller.notifications.permission)),
+                    title: const IgnorePointer(child: Text('إذن الإشعارات')),
+                    subtitle: IgnorePointer(child: Text(_permissionText(
+                        controller.notifications.permission))),
                     trailing: TextButton(
                       onPressed: () async {
                         await controller
                             .requestNotificationPermissionNow();
                       },
-                      child: const Text('طلب الإذن'),
+                      child: const IgnorePointer(child: Text('طلب الإذن')),
                     ),
                   ),
                   SwitchListTile(
@@ -376,7 +376,7 @@ class SettingsScreen extends StatelessWidget {
                             }
                           },
                           icon: const Icon(Icons.download),
-                          label: const Text('تصدير نسخة احتياطية'),
+                          label: const IgnorePointer(child: Text('تصدير نسخة احتياطية')),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -384,7 +384,7 @@ class SettingsScreen extends StatelessWidget {
                         child: OutlinedButton.icon(
                           onPressed: () => _importBackup(context, controller),
                           icon: const Icon(Icons.upload),
-                          label: const Text('استيراد نسخة احتياطية'),
+                          label: const IgnorePointer(child: Text('استيراد نسخة احتياطية')),
                         ),
                       ),
                     ],
@@ -393,8 +393,8 @@ class SettingsScreen extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: () => _clearAllDialog(context, controller),
                     icon: const Icon(Icons.delete_forever, color: Colors.red),
-                    label: const Text('مسح كل البيانات',
-                        style: TextStyle(color: Colors.red)),
+                    label: const IgnorePointer(child: Text('مسح كل البيانات',
+                        style: TextStyle(color: Colors.red))),
                   ),
                   const SizedBox(height: 10),
                   Text(
@@ -436,7 +436,7 @@ class SettingsScreen extends StatelessWidget {
                         );
                       }
                     },
-                    child: const Text('إعادة الإعدادات للافتراضي'),
+                    child: const IgnorePointer(child: Text('إعادة الإعدادات للافتراضي')),
                   ),
                 ]),
                 const SizedBox(height: 24),
@@ -513,7 +513,7 @@ class SettingsScreen extends StatelessWidget {
           children: [
             for (final entry in options.entries)
               ChoiceChip(
-                label: Text(entry.value),
+                label: IgnorePointer(child: Text(entry.value)),
                 selected: value == entry.key,
                 onSelected: (_) => onChanged(entry.key),
               ),
@@ -567,11 +567,11 @@ class SettingsScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('بعدين'),
+            child: const IgnorePointer(child: Text('بعدين')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('اسمح'),
+            child: const IgnorePointer(child: Text('اسمح')),
           ),
         ],
       ),
@@ -611,7 +611,7 @@ class SettingsScreen extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('إلغاء'),
+              child: const IgnorePointer(child: Text('إلغاء')),
             ),
             FilledButton(
               onPressed: () {
@@ -624,7 +624,7 @@ class SettingsScreen extends StatelessWidget {
                 controller.setAutoInterval(parsed.value!);
                 Navigator.of(context).pop(true);
               },
-              child: const Text('حفظ'),
+              child: const IgnorePointer(child: Text('حفظ')),
             ),
           ],
         ),
@@ -662,11 +662,11 @@ class SettingsScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('إلغاء'),
+            child: const IgnorePointer(child: Text('إلغاء')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('متابعة'),
+            child: const IgnorePointer(child: Text('متابعة')),
           ),
         ],
       ),
@@ -682,11 +682,11 @@ class SettingsScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('إلغاء'),
+            child: const IgnorePointer(child: Text('إلغاء')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('امسح كل حاجة'),
+            child: const IgnorePointer(child: Text('امسح كل حاجة')),
           ),
         ],
       ),

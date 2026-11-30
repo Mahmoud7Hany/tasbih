@@ -83,7 +83,7 @@ class FriendlyErrorScreen extends StatelessWidget {
               FilledButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('إعادة المحاولة'),
+                label: const IgnorePointer(child: Text('إعادة المحاولة')),
               ),
             ],
           ),

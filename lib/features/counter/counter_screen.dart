@@ -120,7 +120,7 @@ class _CounterScreenState extends State<CounterScreen> {
                       );
                     },
                     borderRadius: BorderRadius.circular(12),
-                    child: Padding(
+                    child: IgnorePointer(child: Padding(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 8),
                       child: Text(
@@ -132,7 +132,7 @@ class _CounterScreenState extends State<CounterScreen> {
                           height: 1.5,
                         ),
                       ),
-                    ),
+                    )),
                   ),
                 ),
                 // هدف الذكر الحالي فوق العداد.
@@ -195,14 +195,14 @@ class _CounterScreenState extends State<CounterScreen> {
                             : null,
                         onLongPress: () => controller.undoMany(),
                         icon: const Icon(Icons.undo),
-                        label: const Text('تراجع'),
+                        label: const IgnorePointer(child: Text('تراجع')),
                       ),
                     ),
                     const SizedBox(width: 12),
                     OutlinedButton.icon(
                       onPressed: () => controller.reset(),
                       icon: const Icon(Icons.refresh),
-                      label: const Text('إعادة ضبط'),
+                      label: const IgnorePointer(child: Text('إعادة ضبط')),
                     ),
                   ],
                 ),
@@ -215,7 +215,7 @@ class _CounterScreenState extends State<CounterScreen> {
                     FilledButton.icon(
                       onPressed: () => _showShareDialog(controller),
                       icon: const Icon(Icons.share),
-                      label: const Text('شارك إنجازك'),
+                      label: const IgnorePointer(child: Text('شارك إنجازك')),
                     ),
                     const SizedBox(width: 12),
                     OutlinedButton.icon(
@@ -226,7 +226,7 @@ class _CounterScreenState extends State<CounterScreen> {
                         );
                       },
                       icon: const Icon(Icons.list),
-                      label: const Text('كل الأذكار'),
+                      label: const IgnorePointer(child: Text('كل الأذكار')),
                     ),
                   ],
                 ),
@@ -287,7 +287,7 @@ class _CounterScreenState extends State<CounterScreen> {
           ),
           TextButton(
             onPressed: () => controller.endSession(),
-            child: const Text('إنهاء الجلسة'),
+            child: const IgnorePointer(child: Text('إنهاء الجلسة')),
           ),
         ],
       ),
@@ -326,8 +326,8 @@ class _CounterScreenState extends State<CounterScreen> {
                 children: [
                   for (final option in [0.5, 1.0, 2.0])
                     ChoiceChip(
-                      label: Text(
-                          '${formatDecimal(option, useArabicDigits: s.showArabicDigits)} ث'),
+                      label: IgnorePointer(child: Text(
+                          '${formatDecimal(option, useArabicDigits: s.showArabicDigits)} ث')),
                       selected:
                           (controller.autoIntervalSeconds - option).abs() <
                               0.01,
@@ -335,7 +335,7 @@ class _CounterScreenState extends State<CounterScreen> {
                           controller.setAutoInterval(option),
                     ),
                   ChoiceChip(
-                    label: const Text('مخصص'),
+                    label: const IgnorePointer(child: Text('مخصص')),
                     selected: ![0.5, 1.0, 2.0].contains(
                         controller.autoIntervalSeconds),
                     onSelected: (_) => _showCustomInterval(controller),
@@ -348,36 +348,42 @@ class _CounterScreenState extends State<CounterScreen> {
                 style: const TextStyle(fontSize: 14),
               ),
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (!controller.isAutoRunning &&
-                      !controller.isAutoPaused)
-                    FilledButton.icon(
-                      onPressed: () => controller.startAuto(),
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('تشغيل'),
-                    ),
-                  if (controller.isAutoRunning)
-                    FilledButton.icon(
-                      onPressed: () => controller.pauseAuto(),
-                      icon: const Icon(Icons.pause),
-                      label: const Text('إيقاف مؤقت'),
-                    ),
-                  if (controller.isAutoPaused) ...[
+              // ملاحظة: نصوص الأزرار ملفوفة بـ IgnorePointer (إصلاح عطل
+              // محرك الويب: النقر على نص عربي داخل زرار كان يضيّع الضغطة).
+              if (controller.isAutoPaused)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
                     FilledButton.icon(
                       onPressed: () => controller.resumeAuto(),
                       icon: const Icon(Icons.play_arrow),
-                      label: const Text('استئناف'),
+                      label: const IgnorePointer(child: Text('استئناف')),
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton(
                       onPressed: () => controller.stopAuto(),
-                      child: const Text('إيقاف'),
+                      child: const IgnorePointer(child: Text('إيقاف')),
                     ),
                   ],
-                ],
-              ),
+                )
+              else
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (!controller.isAutoRunning)
+                      FilledButton.icon(
+                        onPressed: () => controller.startAuto(),
+                        icon: const Icon(Icons.play_arrow),
+                        label: const IgnorePointer(child: Text('تشغيل')),
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: () => controller.pauseAuto(),
+                        icon: const Icon(Icons.pause),
+                        label: const IgnorePointer(child: Text('إيقاف مؤقت')),
+                      ),
+                  ],
+                ),
               const SizedBox(height: 8),
               const Text(
                 'ملاحظة: في نسخة الويب، لو قفلت المتصفح أو التبويب راح للخلفية، المؤقت بيتجمّد، ولما ترجع بنحسب التسبيحات اللي فاتت ونكمّلها لك.',
@@ -424,7 +430,7 @@ class _CounterScreenState extends State<CounterScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('إلغاء'),
+              child: const IgnorePointer(child: Text('إلغاء')),
             ),
             FilledButton(
               onPressed: () {
@@ -437,7 +443,7 @@ class _CounterScreenState extends State<CounterScreen> {
                 controller.setAutoInterval(parsed.value!);
                 Navigator.of(context).pop(true);
               },
-              child: const Text('حفظ'),
+              child: const IgnorePointer(child: Text('حفظ')),
             ),
           ],
         ),
@@ -461,11 +467,11 @@ class _CounterScreenState extends State<CounterScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('ابدأ من جديد'),
+            child: const IgnorePointer(child: Text('ابدأ من جديد')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('كمّل'),
+            child: const IgnorePointer(child: Text('كمّل')),
           ),
         ],
       ),
@@ -490,11 +496,11 @@ class _CounterScreenState extends State<CounterScreen> {
               Navigator.of(context).pop();
               controller.reset();
             },
-            child: const Text('ابدأ من جديد'),
+            child: const IgnorePointer(child: Text('ابدأ من جديد')),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('تمام'),
+            child: const IgnorePointer(child: Text('تمام')),
           ),
         ],
       ),
@@ -511,11 +517,11 @@ class _CounterScreenState extends State<CounterScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('بعدين'),
+            child: const IgnorePointer(child: Text('بعدين')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('اسمح'),
+            child: const IgnorePointer(child: Text('اسمح')),
           ),
         ],
       ),
@@ -583,7 +589,7 @@ class _CounterScreenState extends State<CounterScreen> {
                 );
               }
             },
-            child: const Text('مشاركة كنص'),
+            child: const IgnorePointer(child: Text('مشاركة كنص')),
           ),
           FilledButton(
             onPressed: () async {
@@ -605,7 +611,7 @@ class _CounterScreenState extends State<CounterScreen> {
                 );
               }
             },
-            child: const Text('تحميل الصورة'),
+            child: const IgnorePointer(child: Text('تحميل الصورة')),
           ),
         ],
       ),

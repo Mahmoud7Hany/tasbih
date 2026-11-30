@@ -61,7 +61,7 @@ class InstallHelpDialog extends StatelessWidget {
       actions: [
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('تمام'),
+          child: const IgnorePointer(child: Text('تمام')),
         ),
       ],
     );
