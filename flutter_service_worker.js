@@ -14,27 +14,27 @@ const RESOURCES = {"canvaskit/skwasm.worker.js": "89990e8c92bcb123999aa81f7e203b
 "canvaskit/canvaskit.js.symbols": "48c83a2ce573d9692e8d970e288d75f7",
 "canvaskit/skwasm.js": "694fda5704053957c2594de355805228",
 "flutter.js": "f393d3c16b631f36852323de8e583132",
-"flutter_bootstrap.js": "171ead614c94ff37c358d35d7dde26a8",
-"index.html": "6d21e3f679e9322e30de096a8300a377",
-"/": "6d21e3f679e9322e30de096a8300a377",
-"main.dart.js": "594f88a84b1723c8bdd86924e8f60fc7",
+"flutter_bootstrap.js": "ca2238fc4d1ee6aeff3aaa94c5ef7a28",
+"index.html": "81f68acd91fc3f2c59204062eaacdc70",
+"/": "81f68acd91fc3f2c59204062eaacdc70",
+"main.dart.js": "5e3dc31476d1bdeaefc145cda7a536ae",
 "version.json": "f6f2872eef5f0e85ab0cd1159df6c9d6",
-"assets/packages/cupertino_icons/assets/CupertinoIcons.ttf": "e986ebe42ef785b27164c36a9abc7818",
-"assets/fonts/MaterialIcons-Regular.otf": "302e7caae8ee24ce25211a14ab18af58",
-"assets/shaders/ink_sparkle.frag": "ecc85a2e95f5e9f53123dcaf8cb9b6ce",
-"assets/AssetManifest.json": "8c1d83cc756a0f5c4093804f1ececce0",
-"assets/AssetManifest.bin": "e60ccd40df3f72f5f9f7d7a370aeed70",
-"assets/AssetManifest.bin.json": "09ddbb6f51137d8367ef675539799938",
-"assets/FontManifest.json": "91aa2d0adde10926eb07ba733d1ccbbd",
-"assets/NOTICES": "15b3c091674a084af6bea6b292c5bef9",
 "assets/assets/fonts/NotoNaskhArabic-Regular.ttf": "ad3d01148a936df63dd38195d7963694",
-"assets/assets/fonts/NotoSansArabic-Regular.ttf": "3621f989c6af1564410f43568a752f10",
 "assets/assets/fonts/NotoNaskhArabic-Bold.ttf": "62b087766826127c8931bfaa2c1ea70d",
+"assets/assets/fonts/NotoSansArabic-Regular.ttf": "3621f989c6af1564410f43568a752f10",
 "assets/assets/fonts/NotoSansArabic-Bold.ttf": "a9bbeefc82cedd91af2aedfd6ad4f38f",
 "assets/assets/fonts/DejaVuSans.ttf": "18756952572508cb0948b3a884128a0f",
 "assets/assets/fonts/DejaVuSans-Bold.ttf": "8fa78d2221201107e6494d67d83123c2",
-"assets/assets/fonts/Roboto-Bold.ttf": "dff90a732eb2770d7ceb0af40a87485a",
 "assets/assets/fonts/Roboto-Regular.ttf": "86da78cb59576328483a11c6ef74bc2b",
+"assets/assets/fonts/Roboto-Bold.ttf": "dff90a732eb2770d7ceb0af40a87485a",
+"assets/packages/cupertino_icons/assets/CupertinoIcons.ttf": "b93248a553f9e8bc17f1065929d5934b",
+"assets/fonts/MaterialIcons-Regular.otf": "e7069dfd19b331be16bed984668fe080",
+"assets/shaders/ink_sparkle.frag": "ecc85a2e95f5e9f53123dcaf8cb9b6ce",
+"assets/AssetManifest.json": "8c1d83cc756a0f5c4093804f1ececce0",
+"assets/AssetManifest.bin": "e60ccd40df3f72f5f9f7d7a370aeed70",
+"assets/FontManifest.json": "91aa2d0adde10926eb07ba733d1ccbbd",
+"assets/NOTICES": "15b3c091674a084af6bea6b292c5bef9",
+"assets/AssetManifest.bin.json": "09ddbb6f51137d8367ef675539799938",
 "favicon.png": "31386787797d01abbf02992cb43820a0",
 "icons/Icon-maskable-512.png": "8e74670a821f7d66b63a1f7d76f5f4bf",
 "icons/Icon-512.png": "18f9a6c0a6c066eb6ac9177e576e5204",
@@ -127,6 +127,21 @@ self.addEventListener("fetch", (event) => {
   }
   var origin = self.location.origin;
   var key = event.request.url.substring(origin.length + 1);
+  // [tasbih v2] تجريد بادئة نطاق الـ SW (مثلاً "tasbih/") من المفتاح حتى
+  // يطابق مفاتيح RESOURCES النسبية تحت أي base-href (جذر أو فرعي).
+  var scopePrefix = self.location.pathname.substring(0, self.location.pathname.lastIndexOf('/') + 1).substring(1);
+  if (scopePrefix && key.startsWith(scopePrefix)) {
+    key = key.substring(scopePrefix.length);
+  }
+  if (key == scopePrefix.replace(/\/$/, '')) {
+    key = '';
+  }
+  // [tasbih v2] تجريد الاستعلام (مثلاً "?tab=stats") من المفتاح: التنقل
+  // إلى جذر النطاق بأي استعلام يُعامل كمفتاح "" ثم "/" (index.html)،
+  // وإلا وقع الطلب للشبكة وفشل أوفلاين بـ ERR_INTERNET_DISCONNECTED.
+  if (key.indexOf('?') != -1) {
+    key = key.split('?')[0];
+  }
   // Redirect URLs to the index.html
   if (key.indexOf('?v=') != -1) {
     key = key.split('?v=')[0];
@@ -205,7 +220,14 @@ function onlineFirst(event) {
           if (response != null) {
             return response;
           }
-          throw error;
+          // [tasbih] التنقل أوفلاين: طلب "/" مخزّن باسم "index.html"
+          // (رابط مختلف)، فجرّب نسخة index.html المخزّنة قبل الاستسلام.
+          return cache.match('index.html').then((indexResponse) => {
+            if (indexResponse != null) {
+              return indexResponse;
+            }
+            throw error;
+          });
         });
       });
     })
