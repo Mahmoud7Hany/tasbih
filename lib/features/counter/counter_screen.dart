@@ -27,7 +27,6 @@ class _CounterScreenState extends State<CounterScreen> {
   bool _completionShownFor = false;
   int _completionShownCount = -1;
   bool _resumeDialogShown = false;
-  bool _permissionDialogShown = false;
   bool _caughtUpShown = false;
 
   @override
@@ -38,7 +37,7 @@ class _CounterScreenState extends State<CounterScreen> {
     final dhikr = controller.currentDhikr;
     final target = controller.counter.target;
 
-    // حوارات بعد بناء الإطار (استئناف / إتمام / إذن إشعارات / تعويض).
+    // حوارات بعد بناء الإطار (استئناف / إتمام / تعويض).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (controller.pendingResume && !_resumeDialogShown) {
@@ -51,10 +50,6 @@ class _CounterScreenState extends State<CounterScreen> {
         _completionShownFor = true;
         _completionShownCount = controller.counter.count;
         _showCompletionDialog(controller);
-      }
-      if (controller.askNotificationPermission && !_permissionDialogShown) {
-        _permissionDialogShown = true;
-        _showPermissionDialog(controller);
       }
       if (controller.caughtUpCount > 0 && !_caughtUpShown) {
         _caughtUpShown = true;
@@ -507,41 +502,6 @@ class _CounterScreenState extends State<CounterScreen> {
         ],
       ),
     );
-  }
-
-  Future<void> _showPermissionDialog(CounterController controller) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('تذكير لطيف؟'),
-        content: const Text(
-            'نقدر نفكّرك بأذكار الصباح والمساء مرة في اليوم، ونبعت لك إشعاراً لما تكمل هدفك. لو رفضت، التطبيق هيفضل شغال عادي من غير أي مشكلة.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const IgnorePointer(child: Text('بعدين')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const IgnorePointer(child: Text('اسمح')),
-          ),
-        ],
-      ),
-    );
-    if (result == true) {
-      final granted = await controller.requestNotificationPermissionNow();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(granted
-                ? 'تم تفعيل الإشعارات، جزاك الله خيراً'
-                : 'الإشعارات متعطلة، التطبيق شغال عادي'),
-          ),
-        );
-      }
-    } else {
-      await controller.dismissNotificationAsk();
-    }
   }
 
   Future<void> _showShareDialog(CounterController controller) async {

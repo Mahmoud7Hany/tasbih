@@ -20,12 +20,8 @@ class AppSettings {
   final double vibrationIntensity; // 0.0 .. 1.0 (تتحكم في مدة الاهتزاز)
   final double defaultAutoInterval; // ثوانٍ 0.3 .. 10
   final int dailyGoal; // هدف يومي
-  final bool remindersEnabled;
-  final String reminderMorning; // HH:MM
-  final String reminderEvening; // HH:MM
   final bool wakeLockEnabled;
   final bool installBannerDismissed;
-  final bool notificationsAsked; // هل طلبنا إذن الإشعارات من قبل؟ (مرة واحدة فقط عند تفعيل التذكيرات)
   // إعدادات إضافية قررناها لمستخدم عادي (بدون سؤال):
   final bool showProgressBar; // إظهار/إخفاء شريط التقدم
   final bool largeButton; // تكبير زر السبحة
@@ -44,12 +40,8 @@ class AppSettings {
     this.vibrationIntensity = 0.7,
     this.defaultAutoInterval = 1.0,
     this.dailyGoal = 1000,
-    this.remindersEnabled = false,
-    this.reminderMorning = '06:00',
-    this.reminderEvening = '18:00',
     this.wakeLockEnabled = false,
     this.installBannerDismissed = false,
-    this.notificationsAsked = false,
     this.showProgressBar = true,
     this.largeButton = false,
     this.reduceAnimations = false,
@@ -71,12 +63,8 @@ class AppSettings {
     double? vibrationIntensity,
     double? defaultAutoInterval,
     int? dailyGoal,
-    bool? remindersEnabled,
-    String? reminderMorning,
-    String? reminderEvening,
     bool? wakeLockEnabled,
     bool? installBannerDismissed,
-    bool? notificationsAsked,
     bool? showProgressBar,
     bool? largeButton,
     bool? reduceAnimations,
@@ -95,13 +83,9 @@ class AppSettings {
       vibrationIntensity: vibrationIntensity ?? this.vibrationIntensity,
       defaultAutoInterval: defaultAutoInterval ?? this.defaultAutoInterval,
       dailyGoal: dailyGoal ?? this.dailyGoal,
-      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
-      reminderMorning: reminderMorning ?? this.reminderMorning,
-      reminderEvening: reminderEvening ?? this.reminderEvening,
       wakeLockEnabled: wakeLockEnabled ?? this.wakeLockEnabled,
       installBannerDismissed:
           installBannerDismissed ?? this.installBannerDismissed,
-      notificationsAsked: notificationsAsked ?? this.notificationsAsked,
       showProgressBar: showProgressBar ?? this.showProgressBar,
       largeButton: largeButton ?? this.largeButton,
       reduceAnimations: reduceAnimations ?? this.reduceAnimations,
@@ -121,12 +105,8 @@ class AppSettings {
         'vibrationIntensity': vibrationIntensity,
         'defaultAutoInterval': defaultAutoInterval,
         'dailyGoal': dailyGoal,
-        'remindersEnabled': remindersEnabled,
-        'reminderMorning': reminderMorning,
-        'reminderEvening': reminderEvening,
         'wakeLockEnabled': wakeLockEnabled,
         'installBannerDismissed': installBannerDismissed,
-        'notificationsAsked': notificationsAsked,
         'showProgressBar': showProgressBar,
         'largeButton': largeButton,
         'reduceAnimations': reduceAnimations,
@@ -172,12 +152,8 @@ class AppSettings {
         dailyGoal: json['dailyGoal'] is int
             ? (json['dailyGoal'] as int).clamp(10, 100000)
             : 1000,
-        remindersEnabled: json['remindersEnabled'] == true,
-        reminderMorning: '${json['reminderMorning'] ?? '06:00'}',
-        reminderEvening: '${json['reminderEvening'] ?? '18:00'}',
         wakeLockEnabled: json['wakeLockEnabled'] == true,
         installBannerDismissed: json['installBannerDismissed'] == true,
-        notificationsAsked: json['notificationsAsked'] == true,
         showProgressBar: json['showProgressBar'] != false,
         largeButton: json['largeButton'] == true,
         reduceAnimations: json['reduceAnimations'] == true,

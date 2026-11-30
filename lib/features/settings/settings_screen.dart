@@ -1,6 +1,6 @@
 // شاشة الإعدادات كاملة — Settings screen (all sections).
 // المظهر، الخط والأرقام، الصوت والاهتزاز، العد التلقائي، الأهداف،
-// التذكيرات، التثبيت (الحالة والأذونات)، البيانات، حول التطبيق.
+// التثبيت (الحالة)، البيانات، حول التطبيق.
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -231,67 +231,6 @@ class SettingsScreen extends StatelessWidget {
                     'هدفك اليوم: ${formatCount(controller.daily.totalOn(DateTime.now()), useArabicDigits: useAr)} / ${formatCount(s.dailyGoal, useArabicDigits: useAr)} — أيام متتالية: ${formatCount(controller.daily.currentStreak(), useArabicDigits: useAr)}',
                   ),
                 ]),
-                _section(context, 'التذكيرات', [
-                  SwitchListTile(
-                    title: const Text('تذكيرات أذكار الصباح والمساء'),
-                    subtitle: const Text(
-                        'إشعار مرة في اليوم في الوقت اللي تحدده، بدون إزعاج'),
-                    value: s.remindersEnabled,
-                    onChanged: (v) async {
-                      if (v && !controller.notifications.granted) {
-                        final allow = await _askPermissionDialog(context);
-                        if (allow == true) {
-                          final granted = await controller
-                              .requestNotificationPermissionNow();
-                          if (!granted) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                    content: Text(
-                                        'الإشعارات مرفوضة أو غير مدعومة — التذكيرات متعطلة بس، والتطبيق شغال عادي')),
-                              );
-                            }
-                            return;
-                          }
-                        } else {
-                          return;
-                        }
-                      }
-                      await controller.updateSettings(
-                          s.copyWith(remindersEnabled: v));
-                    },
-                  ),
-                  _timeRow(context, controller, 'تذكير الصباح',
-                      s.reminderMorning, (v) {
-                    controller.updateSettings(s.copyWith(reminderMorning: v));
-                  }),
-                  _timeRow(context, controller, 'تذكير المساء',
-                      s.reminderEvening, (v) {
-                    controller.updateSettings(s.copyWith(reminderEvening: v));
-                  }),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      if (!controller.notifications.granted) {
-                        final granted = await controller
-                            .requestNotificationPermissionNow();
-                        if (!granted && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text(
-                                    'الإشعارات مرفوضة أو غير مدعومة في هذا المتصفح')),
-                          );
-                        }
-                        return;
-                      }
-                      await controller.notifications.showReminder(
-                          'إشعار تجريبي',
-                          'الإشعارات شغالة، جزاك الله خيراً');
-                    },
-                    icon: const Icon(Icons.notifications_active),
-                    label: const IgnorePointer(child: Text('جرّب إشعاراً')),
-                  ),
-                ]),
                 _section(context, 'التثبيت', [
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -329,20 +268,6 @@ class SettingsScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.notifications),
-                    title: const IgnorePointer(child: Text('إذن الإشعارات')),
-                    subtitle: IgnorePointer(child: Text(_permissionText(
-                        controller.notifications.permission))),
-                    trailing: TextButton(
-                      onPressed: () async {
-                        await controller
-                            .requestNotificationPermissionNow();
-                      },
-                      child: const IgnorePointer(child: Text('طلب الإذن')),
-                    ),
-                  ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('إبقاء الشاشة مضاءة أثناء الجلسة'),
@@ -423,7 +348,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'في نسخة الويب، المتصفح بيجمّد المؤقت لما التبويب يتقفل أو يروح للخلفية، فالعدّاد مش بيشتغل لحظياً والمتصفح مقفول. اللي بنعمله بدل كده: لما ترجع بنحسب التسبيحات اللي كان المفروض تحصل من وقت الغياب ونكمّلها لك. الإشعار الثابت والعدّ الحقيقي في الخلفية بيحتاج نسخة من التطبيق خارج المتصفح.',
+                    'في نسخة الويب، المتصفح بيجمّد المؤقت لما التبويب يتقفل أو يروح للخلفية، فالعدّاد مش بيشتغل لحظياً والمتصفح مقفول. اللي بنعمله بدل كده: لما ترجع بنحسب التسبيحات اللي كان المفروض تحصل من وقت الغياب ونكمّلها لك. العدّ الحقيقي لحظة بلحظة في الخلفية بيحتاج نسخة من التطبيق خارج المتصفح.',
                     style: TextStyle(fontSize: 14, height: 1.7),
                   ),
                   const SizedBox(height: 16),
@@ -447,19 +372,6 @@ class SettingsScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _permissionText(String permission) {
-    switch (permission) {
-      case 'granted':
-        return 'مسموح — الإشعارات شغالة';
-      case 'denied':
-        return 'مرفوض — فعّله من إعدادات المتصفح إن أردت';
-      case 'unsupported':
-        return 'غير مدعوم في هذا المتصفح';
-      default:
-        return 'لم يُطلب بعد';
-    }
   }
 
   Widget _warningCard(BuildContext context, String text) {
@@ -521,61 +433,6 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
       ],
-    );
-  }
-
-  Widget _timeRow(BuildContext context, CounterController controller,
-      String label, String current, ValueChanged<String> onSave) {
-    return Row(
-      children: [
-        Expanded(child: Text(label)),
-        SizedBox(
-          width: 90,
-          child: TextFormField(
-            initialValue: current,
-            textAlign: TextAlign.center,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              isDense: true,
-              border: OutlineInputBorder(),
-              hintText: '٠٦:٠٠',
-            ),
-            onFieldSubmitted: (v) {
-              final parsed = parseTimeOfDay(v);
-              if (!parsed.isOk) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(parsed.error!)));
-                return;
-              }
-              onSave(parsed.value!);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('تم حفظ وقت التذكير')),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<bool?> _askPermissionDialog(BuildContext context) {
-    return showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('تذكير لطيف؟'),
-        content: const Text(
-            'نقدر نفكّرك بأذكار الصباح والمساء مرة في اليوم. لو رفضت، التطبيق هيفضل شغال عادي من غير أي مشكلة.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const IgnorePointer(child: Text('بعدين')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const IgnorePointer(child: Text('اسمح')),
-          ),
-        ],
-      ),
     );
   }
 

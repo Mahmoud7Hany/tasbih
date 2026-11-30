@@ -55,7 +55,6 @@ class AppStrings {
   String get soundVibration => 'الصوت والاهتزاز';
   String get autoCount => 'العد التلقائي';
   String get goals => 'الأهداف';
-  String get reminders => 'التذكيرات';
   String get languageFont => 'الخط والأرقام';
   String get data => 'البيانات';
   String get lightMode => 'نهاري';
@@ -67,11 +66,6 @@ class AppStrings {
   String get continueBtn => 'كمّل';
   String get startOver => 'ابدأ من جديد';
   String get caughtUp => 'كمّلت تسبيحات أثناء غيابك';
-  String get notificationTitle => 'وقت الذكر';
-  String get notificationBody => 'تعالى سبّح شوية، دقيقة واحدة تفرق';
-  String get notificationAskTitle => 'تذكير لطيف؟';
-  String get notificationAskBody =>
-      'نقدر نفكّرك بأذكار الصباح والمساء مرة في اليوم. لو رفضت، التطبيق هيفضل شغال عادي من غير أي مشكلة.';
   String get askLater => 'بعدين';
   String get allow => 'اسمح';
   String get updateAvailable => 'يوجد تحديث جديد للتطبيق';
@@ -81,7 +75,7 @@ class AppStrings {
   /// شرح صريح لحدود نسخة الويب في الخلفية — يُعرض في الإعدادات والمساعدة.
   String get backgroundLimitsTitle => 'العدّ التلقائي في الخلفية (نسخة الويب)';
   String get backgroundLimitsBody =>
-      'في نسخة الويب، المتصفح بيجمّد المؤقت لما التبويب يتقفل أو يروح للخلفية، فالعدّاد مش بيشتغل لحظياً والمتصفح مقفول. اللي بنعمله بدل كده: لما ترجع بنحسب التسبيحات اللي كان المفروض تحصل من وقت الغياب ونكمّلها لك. الإشعار الثابت والعدّ الحقيقي في الخلفية بيحتاج نسخة من التطبيق خارج المتصفح.';
+      'في نسخة الويب، المتصفح بيجمّد المؤقت لما التبويب يتقفل أو يروح للخلفية، فالعدّاد مش بيشتغل لحظياً والمتصفح مقفول. اللي بنعمله بدل كده: لما ترجع بنحسب التسبيحات اللي كان المفروض تحصل من وقت الغياب ونكمّلها لك. العدّ الحقيقي لحظة بلحظة في الخلفية بيحتاج نسخة من التطبيق خارج المتصفح.';
 
   String get versionLabel => 'الإصدار';
   String get offlineNote =>

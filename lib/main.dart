@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 import 'core/errors/error_handler.dart';
 import 'core/theme/app_theme.dart';
 import 'data/models/settings.dart';
-import 'data/services/notification_service.dart';
 import 'data/services/share_service.dart';
 import 'data/services/sound_service.dart';
 import 'data/services/storage_service.dart';
@@ -48,7 +47,6 @@ Future<void> main() async {
   final sound = SoundService(initialSettings);
   final vibration = VibrationService(initialSettings);
   final wakeLock = WakeLockService(initialSettings);
-  const notifications = NotificationService();
   const share = ShareService();
 
   final controller = CounterController(
@@ -56,7 +54,6 @@ Future<void> main() async {
     sound: sound,
     vibration: vibration,
     wakeLock: wakeLock,
-    notifications: notifications,
     share: share,
   );
   await controller.load();

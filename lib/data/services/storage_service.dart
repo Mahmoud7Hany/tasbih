@@ -18,7 +18,6 @@ class StorageService {
   static const String keyCurrent = 'tasbih_current_v1';
   static const String keyAutoRun = 'tasbih_autorun_v1';
   static const String keyErrors = 'tasbih_errors_v1';
-  static const String keyNotified = 'tasbih_notified_v1';
 
   static const List<String> allKeys = [
     keySettings,
@@ -28,7 +27,6 @@ class StorageService {
     keyCurrent,
     keyAutoRun,
     keyErrors,
-    keyNotified,
   ];
 
   final SharedPreferences _prefs;
@@ -153,10 +151,6 @@ class StorageService {
 
   Future<bool> saveErrors(List<String> entries) =>
       writeRaw(keyErrors, _encode(entries));
-
-  // ---- التذكيرات (آخر يوم تم التذكير فيه) ----
-  String? loadNotifiedDay() => readRaw(keyNotified);
-  Future<bool> saveNotifiedDay(String day) => writeRaw(keyNotified, day);
 
   // ---- مسح كل شيء ----
   Future<void> clearAll() async {

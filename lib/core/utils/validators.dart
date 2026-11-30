@@ -68,19 +68,3 @@ ValidationResult<String> parseDhikrText(String raw) {
   }
   return ValidationResult.ok(text);
 }
-
-/// تحقق من وقت التذكير بصيغة HH:MM.
-ValidationResult<String> parseTimeOfDay(String raw) {
-  final parts = raw.trim().split(':');
-  if (parts.length != 2) {
-    return const ValidationResult.err('الوقت لازم يكون بالصيغة HH:MM مثل 06:00');
-  }
-  final h = int.tryParse(parts[0]);
-  final m = int.tryParse(parts[1]);
-  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
-    return const ValidationResult.err('الوقت غير صالح');
-  }
-  final hh = h.toString().padLeft(2, '0');
-  final mm = m.toString().padLeft(2, '0');
-  return ValidationResult.ok('$hh:$mm');
-}

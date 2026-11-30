@@ -1,5 +1,5 @@
 // بانر التثبيت — Install banner.
-// يظهر عند توفر beforeinstallprompt، أو كتذكير لطيف لو التطبيق
+// يظهر عند توفر beforeinstallprompt، أو كتلميح لطيف لو التطبيق
 // يعمل في المتصفح فقط (وليس مثبّتاً).
 
 import 'package:flutter/material.dart';

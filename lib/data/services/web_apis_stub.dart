@@ -18,7 +18,6 @@ class WebApis {
   static bool get isStandalone => false;
 
   static bool get supportsVibration => false;
-  static bool get supportsNotifications => false;
   static bool get supportsWakeLock => false;
   static bool get supportsShare => false;
 
@@ -30,12 +29,6 @@ class WebApis {
     required double durationSeconds,
     required double volume,
   }) async =>
-      false;
-
-  static Future<String> requestNotificationPermission() async =>
-      'unsupported';
-  static String get notificationPermission => 'unsupported';
-  static Future<bool> showNotification(String title, String body) async =>
       false;
 
   static Future<bool> acquireWakeLock() async => false;

@@ -5,7 +5,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tasbih_app/data/models/settings.dart';
-import 'package:tasbih_app/data/services/notification_service.dart';
 import 'package:tasbih_app/data/services/share_service.dart';
 import 'package:tasbih_app/data/services/sound_service.dart';
 import 'package:tasbih_app/data/services/storage_service.dart';
@@ -22,7 +21,6 @@ Future<CounterController> makeController() async {
     sound: SoundService(settings),
     vibration: VibrationService(settings),
     wakeLock: WakeLockService(settings),
-    notifications: const NotificationService(),
     share: const ShareService(),
   );
   await controller.load();

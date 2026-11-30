@@ -73,14 +73,6 @@ class WebApis {
     }
   }
 
-  static bool get supportsNotifications {
-    try {
-      return html.Notification.supported;
-    } catch (_) {
-      return false;
-    }
-  }
-
   static bool get supportsWakeLock {
     try {
       return js_util.hasProperty(html.window.navigator, 'wakeLock');
@@ -159,33 +151,6 @@ class WebApis {
       final stopAt =
           (js_util.getProperty(audio, 'currentTime') as num) + durationSeconds;
       js_util.callMethod(osc!, 'stop', [stopAt]);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static String get notificationPermission {
-    try {
-      return html.Notification.permission ?? 'default';
-    } catch (_) {
-      return 'unsupported';
-    }
-  }
-
-  static Future<String> requestNotificationPermission() async {
-    try {
-      final result = await html.Notification.requestPermission();
-      return result;
-    } catch (_) {
-      return 'unsupported';
-    }
-  }
-
-  static Future<bool> showNotification(String title, String body) async {
-    try {
-      if (notificationPermission != 'granted') return false;
-      html.Notification(title, body: body);
       return true;
     } catch (_) {
       return false;

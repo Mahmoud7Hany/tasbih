@@ -17,7 +17,6 @@ import '../../data/models/dhikr.dart';
 import '../../data/models/session.dart';
 import '../../data/models/settings.dart';
 import '../../data/services/backup_service.dart';
-import '../../data/services/notification_service.dart';
 import '../../data/services/share_service.dart';
 import '../../data/services/sound_service.dart';
 import '../../data/services/storage_service.dart';
@@ -31,7 +30,6 @@ class CounterController extends ChangeNotifier {
   final SoundService sound;
   final VibrationService vibration;
   final WakeLockService wakeLock;
-  final NotificationService notifications;
   final ShareService share;
 
   CounterController({
@@ -39,7 +37,6 @@ class CounterController extends ChangeNotifier {
     required this.sound,
     required this.vibration,
     required this.wakeLock,
-    required this.notifications,
     required this.share,
   });
 
@@ -64,9 +61,6 @@ class CounterController extends ChangeNotifier {
 
   /// عدد التسبيحات التي تم تعويضها أثناء الغياب (لرسالة واضحة).
   int caughtUpCount = 0;
-
-  /// هل نطلب إذن الإشعارات الآن؟ (أول إتمام هدف، بشرح ودود).
-  bool askNotificationPermission = false;
 
   bool storageNearlyFull = false;
   String? lastError;
@@ -163,7 +157,6 @@ class CounterController extends ChangeNotifier {
       _sessionStartedAt ??= DateTime.now();
       loaded = true;
       notifyListeners();
-      checkReminders(DateTime.now());
     } catch (e, stack) {
       ErrorLog.record(e, stack);
       lastError = 'تعذّر تحميل بياناتك، رجعنا للقيم الافتراضية';
@@ -408,7 +401,6 @@ class CounterController extends ChangeNotifier {
         notifyListeners();
       }
     }
-    checkReminders(DateTime.now());
   }
 
   /// تطبيق عدد من التكات مع احترام الحد والجلسة المتسلسلة.
@@ -504,7 +496,6 @@ class CounterController extends ChangeNotifier {
 
   Future<void> _handleComplete() async {
     final completedCount = counter.count;
-    final text = currentDhikr.textAr;
     _recordSession(
         completedCount, _sessionStartedAt ?? DateTime.now(), DateTime.now());
     await stopAutoKeepCount();
@@ -519,13 +510,7 @@ class CounterController extends ChangeNotifier {
         return;
       }
     }
-    // إتمام ذكر واحد: نطلب إذن الإشعارات في هذه اللحظة المنطقية
-    // (أول مرة فقط) حتى نستطيع إشعارك عند الإتمام لاحقاً.
-    if (!settings.notificationsAsked && notifications.supported) {
-      askNotificationPermission = true;
-    } else if (notifications.granted) {
-      unawaited(notifications.showCompletion(text, completedCount));
-    }
+    // إتمام ذكر واحد.
     await _saveCurrent();
     notifyListeners();
   }
@@ -677,48 +662,6 @@ class CounterController extends ChangeNotifier {
   Future<void> _persistSettings() async {
     await storage.saveSettings(settings);
     storageNearlyFull = storage.isNearlyFull;
-  }
-
-  Future<bool> requestNotificationPermissionNow() async {
-    askNotificationPermission = false;
-    settings = settings.copyWith(notificationsAsked: true);
-    await _persistSettings();
-    final granted = await notifications.requestPermission();
-    notifyListeners();
-    return granted;
-  }
-
-  Future<void> dismissNotificationAsk() async {
-    askNotificationPermission = false;
-    settings = settings.copyWith(notificationsAsked: true);
-    await _persistSettings();
-    notifyListeners();
-  }
-
-  // ---------- التذكيرات ----------
-  void checkReminders(DateTime now) {
-    if (!settings.remindersEnabled || !notifications.granted) return;
-    final today = DailyCounts.dayKey(now);
-    final lastNotified = storage.loadNotifiedDay() ?? '';
-    for (final entry in {
-      'morning': settings.reminderMorning,
-      'evening': settings.reminderEvening,
-    }.entries) {
-      final marker = '$today-${entry.key}';
-      if (lastNotified == marker) continue;
-      final parts = entry.value.split(':');
-      if (parts.length != 2) continue;
-      final h = int.tryParse(parts[0]) ?? -1;
-      final m = int.tryParse(parts[1]) ?? -1;
-      if (h < 0 || m < 0) continue;
-      final at = DateTime(now.year, now.month, now.day, h, m);
-      final diff = now.difference(at);
-      if (diff.inMinutes >= 0 && diff.inMinutes < 30) {
-        unawaited(notifications.showReminder(
-            'وقت الذكر', 'تعالى سبّح شوية، دقيقة واحدة تفرق'));
-        unawaited(storage.saveNotifiedDay(marker));
-      }
-    }
   }
 
   // ---------- البيانات: تصدير/استيراد/مسح ----------
