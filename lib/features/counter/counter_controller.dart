@@ -347,9 +347,15 @@ class CounterController extends ChangeNotifier {
 
   /// أُغلقت النافذة العائمة من الخارج (زر X في الـ PiP أو سحب
   /// الإشعار الثابت): المفتاح يرجع مقفولاً وتتحدث الحالة.
+  /// على أندرويد: النافذة فقط تُقفل — الخدمة الأمامية والإشعار
+  /// يستمران (مسؤولية المتحكم عبر closeOverlayOnly).
   Future<void> handleMiniExternalClose() async {
     if (!settings.floatEnabled && !mini.isOpen) return;
-    await setFloatEnabled(false);
+    await mini.closeOverlayOnly();
+    settings = settings.copyWith(floatEnabled: false);
+    _propagateSettings();
+    await _persistSettings();
+    notifyListeners();
   }
 
   /// أفعال قادمة من العداد العائم (نافذة PiP / إشعار / Media Session).

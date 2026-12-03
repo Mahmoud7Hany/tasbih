@@ -4,6 +4,7 @@
 // (يستخدمه المتحكم في الواجهة ومعالج مهمة الخلفية في الخدمة).
 // منطق Dart خالص — لا يتطلب جهازاً.
 
+import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasbih_app/core/logic/auto_tick_applier.dart';
@@ -81,21 +82,25 @@ void main() {
 
   group('مقاسات النافذة العائمة من miniPipSize', () {
     test('المقاسات بالـ dp ثابتة ومتدرجة', () {
-      expect(overlaySizeDp(MiniPipSize.small), (width: 240, height: 170));
-      expect(overlaySizeDp(MiniPipSize.medium), (width: 300, height: 210));
-      expect(overlaySizeDp(MiniPipSize.large), (width: 360, height: 250));
+      expect(overlaySizeDp(MiniPipSize.small), (width: 250, height: 210));
+      expect(overlaySizeDp(MiniPipSize.medium), (width: 310, height: 260));
+      expect(overlaySizeDp(MiniPipSize.large), (width: 370, height: 310));
       final small = overlaySizeDp(MiniPipSize.small);
       final medium = overlaySizeDp(MiniPipSize.medium);
       final large = overlaySizeDp(MiniPipSize.large);
       expect(large.width * large.height, greaterThan(medium.width * medium.height));
       expect(medium.width * medium.height, greaterThan(small.width * small.height));
+      // النافذة الأصغر ما زالت أعرض من 200dp: شريط الأدوات العلوي
+      // (زر إغلاق 48 + منطقة سحب + 3 أزرار حجم) يحتاج ~160dp على الأقل.
+      expect(small.width, greaterThanOrEqualTo(200));
+      expect(small.height, greaterThanOrEqualTo(200));
     });
 
     test('التحويل لبكسلات حسب كثافة الشاشة', () {
-      expect(overlaySizePx(MiniPipSize.large, 2.0), (width: 720, height: 500));
-      expect(overlaySizePx(MiniPipSize.small, 2.75), (width: 660, height: 468));
+      expect(overlaySizePx(MiniPipSize.large, 2.0), (width: 740, height: 620));
+      expect(overlaySizePx(MiniPipSize.small, 2.75), (width: 688, height: 578));
       // كثافة غير صالحة تُعامل كـ 1.
-      expect(overlaySizePx(MiniPipSize.medium, 0), (width: 300, height: 210));
+      expect(overlaySizePx(MiniPipSize.medium, 0), (width: 310, height: 260));
     });
 
     test('نص حالة وضع الـ overlay', () {
@@ -244,6 +249,80 @@ void main() {
       expect(outcome.nextDhikrId, 'd2');
       expect(outcome.sessionFinished, isTrue);
       expect(outcome.applied, 2);
+    });
+  });
+
+  // بروتوكول قناة المضيف الأصلي (tasbih/overlay_host): أسماء الطرق
+  // والوسائط التي يتوقعها TasbihOverlayHost.kt — أي تغيير فيها
+  // يكسر النافذة على الجهاز. القناة مُحاكاة هنا (بلا Kotlin).
+  group('قناة المضيف الأصلي للنافذة العائمة', () {
+    const channel = MethodChannel('tasbih/overlay_host');
+
+    testWidgets('show/update/resize/close ترسل أسماء الطرق والبكسلات الصحيحة',
+        (tester) async {
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final host = TasbihOverlayHostChannel();
+      expect(
+        await host.showOverlay(
+          widthPx: 500,
+          heightPx: 420,
+          state: {'count': 3, 'countText': '٣'},
+        ),
+        isTrue,
+      );
+      await host.updateOverlay({'count': 4});
+      await host.resizeOverlay(widthPx: 620, heightPx: 520);
+      await host.closeOverlay();
+
+      expect(
+        calls.map((c) => c.method).toList(),
+        ['showOverlay', 'updateOverlay', 'resizeOverlay', 'closeOverlay'],
+      );
+      final showArgs = calls[0].arguments as Map;
+      expect(showArgs['widthPx'], 500);
+      expect(showArgs['heightPx'], 420);
+      expect((showArgs['state'] as Map)['count'], 3);
+      final resizeArgs = calls[2].arguments as Map;
+      expect(resizeArgs['widthPx'], 620);
+      expect(resizeArgs['heightPx'], 520);
+    });
+
+    testWidgets('غياب المضيف يرجع قيماً آمنة ولا يرمي', (tester) async {
+      // بلا محاكاة أصلاً، رسالة القناة تذهب لمحرك الاختبار ولا يرد
+      // عليها أحد فتعلّق للأبد — لذا نحاكي الغياب برمي
+      // MissingPluginException كما يفعل المحرك الحقيقي.
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        throw MissingPluginException(
+          'No implementation found for method ${call.method} '
+          'on channel tasbih/overlay_host',
+        );
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+      final host = TasbihOverlayHostChannel();
+      expect(await host.checkOverlayPermission(), isFalse);
+      expect(await host.requestOverlayPermission(), isFalse);
+      expect(
+        await host.showOverlay(widthPx: 1, heightPx: 1, state: const {}),
+        isFalse,
+      );
+      // update/resize/close بلا مضيف: تكمل بصمت.
+      await host.updateOverlay(const {});
+      await host.resizeOverlay(widthPx: 1, heightPx: 1);
+      await host.closeOverlay();
     });
   });
 }

@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/arabic_numbers.dart';
 import '../../core/utils/validators.dart';
 import '../../data/models/settings.dart';
+import '../../data/services/android_counter_service.dart';
 import '../../data/services/web_apis.dart';
 import '../counter/counter_controller.dart';
 import 'install_help.dart';
@@ -259,9 +260,11 @@ class SettingsScreen extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'صغير: عريضة قصيرة • متوسط: 4:3 • كبير: مربعة وهي الأكبر. يسري عند الفتح التالي، ويمكنك تكبير النافذة بإصبعين أو بضغطتين',
-                          style: TextStyle(fontSize: 13, height: 1.6),
+                        Text(
+                          isAndroidApp
+                              ? 'صغير 250×210 • متوسط 310×260 • كبير 370×310. يسري فوراً على النافذة المفتوحة، ويمكنك تغييره أيضاً من داخل النافذة نفسها (ص/م/ك)، وسحب النافذة من الشريط العلوي'
+                              : 'صغير: عريضة قصيرة • متوسط: 4:3 • كبير: مربعة وهي الأكبر. يسري عند الفتح التالي، ويمكنك تكبير النافذة بإصبعين أو بضغطتين',
+                          style: const TextStyle(fontSize: 13, height: 1.6),
                         ),
                       ],
                     ),

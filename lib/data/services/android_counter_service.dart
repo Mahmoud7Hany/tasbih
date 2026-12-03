@@ -1,8 +1,18 @@
 // خدمة العداد الأمامية في أندرويد (APK فقط).
 // تدير: الخدمة الأمامية (flutter_foreground_task) + الإشعار الثابت
-// + النافذة العائمة (flutter_overlay_window) + الصلاحيات.
+// + النافذة العائمة (المضيف الأصلي TasbihOverlayHost في Kotlin —
+// بديل flutter_overlay_window) + الصلاحيات.
 // على غير أندرويد (ويب/اختبارات): كل الطرق ترجع بهدوء بلا عمل،
 // فلا تكسر بناء الويب ولا اختبارات الوحدة.
+//
+// لماذا مضيف أصلي؟ flutter_overlay_window 1.0.2 فيها عطل بنيوي
+// مثبت بالكود: رسائل النافذة → التطبيق تمر عبر BasicMessageChannel
+// مشترك (singleton) يُستبدل عند تسجيل الإضافة في محرك الـ overlay،
+// فترجع الرسائل (إغلاق/+1/تبديل) إلى النافذة نفسها ولا تصل
+// للتطبيق أبداً — ولهذا كان زر X ميتاً على الجهاز. وعيب ثانٍ:
+// showOverlay يأخذ بكسلات بينما resizeOverlay يحوّل بـ dpToPx.
+// المضيف الأصلي قناتان صريحتان + مصافحة، وكل المقاسات بالبكسل
+// في الاتجاهين.
 //
 // قاعدة صارمة: مفيش -1 في أي مكان — أزرار الإشعار +1 وتشغيل/إيقاف
 // فقط، والنافذة زر +1 فقط، ولا يرتبط أي زر بإنقاص/تراجع.
@@ -12,8 +22,8 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
-import 'package:flutter_overlay_window/flutter_overlay_window.dart' as overlay;
 
 import '../../core/logic/mini_counter_logic.dart';
 import '../models/settings.dart';
@@ -51,10 +61,106 @@ bool androidButtonsContainDecrement(List<NotificationButton> buttons) {
   return false;
 }
 
+/// قناة المضيف الأصلي للنافذة العائمة (TasbihOverlayHost في Kotlin).
+/// كل استدعاء محمي بـ try/catch ويرجع قيمة آمنة عند غياب المضيف
+/// (اختبارات/ويب/محرك قديم) — لا يرمي أبداً.
+/// المقاسات هنا كلها بالبكسل (show و resize معاً — بلا خلط dp).
+class TasbihOverlayHostChannel {
+  TasbihOverlayHostChannel([BinaryMessenger? messenger])
+      : _channel = MethodChannel(
+          'tasbih/overlay_host',
+          const StandardMethodCodec(),
+          messenger,
+        );
+
+  final MethodChannel _channel;
+
+  void setMethodCallHandler(
+    Future<dynamic> Function(MethodCall)? handler,
+  ) =>
+      _channel.setMethodCallHandler(handler);
+
+  /// مصافحة: تعريف المضيف بأن هذا المحرك هو الرئيسي.
+  Future<void> registerMain() async {
+    try {
+      await _channel.invokeMethod('registerMain');
+    } catch (_) {}
+  }
+
+  Future<bool> checkOverlayPermission() async {
+    try {
+      return await _channel.invokeMethod<bool>('checkOverlayPermission') ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> requestOverlayPermission() async {
+    try {
+      return await _channel.invokeMethod<bool>('requestOverlayPermission') ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// فتح النافذة بالبكسل + الحالة الأولية. يرجع true لو فُتحت.
+  Future<bool> showOverlay({
+    required int widthPx,
+    required int heightPx,
+    required Map<String, dynamic> state,
+  }) async {
+    try {
+      return await _channel.invokeMethod<bool>('showOverlay', {
+            'widthPx': widthPx,
+            'heightPx': heightPx,
+            'state': state,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// دفع حالة جديدة للنافذة المفتوحة (بلا عمل لو مغلقة).
+  Future<void> updateOverlay(Map<String, dynamic> state) async {
+    try {
+      await _channel.invokeMethod('updateOverlay', {'state': state});
+    } catch (_) {}
+  }
+
+  /// تغيير حجم النافذة المفتوحة بالبكسل — يسري فوراً.
+  Future<void> resizeOverlay({
+    required int widthPx,
+    required int heightPx,
+  }) async {
+    try {
+      await _channel.invokeMethod('resizeOverlay', {
+        'widthPx': widthPx,
+        'heightPx': heightPx,
+      });
+    } catch (_) {}
+  }
+
+  /// إغلاق النافذة فقط (الخدمة الأمامية لا تُمس).
+  Future<void> closeOverlay() async {
+    try {
+      await _channel.invokeMethod('closeOverlay');
+    } catch (_) {}
+  }
+}
+
 class AndroidCounterService {
+  AndroidCounterService({TasbihOverlayHostChannel? hostChannel})
+      : _host = hostChannel ?? TasbihOverlayHostChannel();
+
+  final TasbihOverlayHostChannel _host;
+
   bool _initialized = false;
   bool _running = false;
   bool _overlayOpen = false;
+  MiniPipSize? _lastPipSize;
   Timer? _heartbeatTimer;
 
   /// أفعال قادمة من النافذة/الإشعار: 'tap' أو 'autoToggle'.
@@ -62,6 +168,9 @@ class AndroidCounterService {
 
   /// أُغلقت النافذة من الخارج (زر X فيها): المفتاح يرجع مقفولاً.
   void Function()? onOverlayClosed;
+
+  /// غيّر المستخدم الحجم من داخل النافذة نفسها: يُحفظ في الإعدادات.
+  void Function(MiniPipSize size)? onOverlaySizeChanged;
 
   /// آخر حالة وصلت من مهمة الخلفية (للدمج عند الرجوع للمقدمة).
   void Function(Map<String, dynamic> state)? onTaskState;
@@ -98,14 +207,16 @@ class AndroidCounterService {
       );
       FlutterForegroundTask.initCommunicationPort();
       FlutterForegroundTask.addTaskDataCallback(_onTaskData);
-      overlay.FlutterOverlayWindow.overlayListener.listen(_onOverlayMessage);
+      // قناة المضيف: مصافحة المحرك الرئيسي + استقبال أحداث النافذة.
+      _host.setMethodCallHandler(_onHostMethod);
+      await _host.registerMain();
       _initialized = true;
     } catch (_) {
       _initialized = false;
     }
   }
 
-  /// كثافة الشاشة (لتحويل dp النافذة لبكسلات كما تطلب الإضافة).
+  /// كثافة الشاشة (لتحويل dp النافذة لبكسلات كما يطلب المضيف).
   double get _density {
     try {
       final views = ui.PlatformDispatcher.instance.views;
@@ -118,22 +229,14 @@ class AndroidCounterService {
 
   Future<bool> checkOverlayPermission() async {
     if (!isAndroidApp) return false;
-    try {
-      return await overlay.FlutterOverlayWindow.isPermissionGranted();
-    } catch (_) {
-      return false;
-    }
+    return _host.checkOverlayPermission();
   }
 
   /// يفتح صفحة إعدادات «العرض فوق التطبيقات» ويرجع true لو مُنح.
   Future<bool> requestOverlayPermission() async {
     if (!isAndroidApp) return false;
-    try {
-      final ok = await overlay.FlutterOverlayWindow.requestPermission();
-      return ok ?? await checkOverlayPermission();
-    } catch (_) {
-      return false;
-    }
+    final ok = await _host.requestOverlayPermission();
+    return ok || await checkOverlayPermission();
   }
 
   Future<bool> checkNotificationPermission() async {
@@ -181,11 +284,16 @@ class AndroidCounterService {
 
   /// بدء الخدمة الأمامية + النافذة العائمة.
   /// يرجع رسالة خطأ عربية أو null عند النجاح.
+  /// لو الخدمة شغالة أصلاً (مثلاً بعد إغلاق X للنافذة): تُزامَن الحالة
+  /// وتُعاد النافذة للفتح بدل الخروج المبكر — إغلاق X لا يوقف الخدمة.
   Future<String?> start(MiniSnapshot snap) async {
     if (!isAndroidApp) return 'غير متاح إلا على أندرويد';
     await init();
     if (_running) {
       await sync(snap);
+      if (!_overlayOpen) {
+        await _showOverlay(snap);
+      }
       return null;
     }
     // إذن العرض فوق التطبيقات إلزامي للنافذة — يُطلب هنا بوضوح.
@@ -230,18 +338,21 @@ class AndroidCounterService {
   Future<void> stop() async {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
-    if (_overlayOpen) {
-      try {
-        await overlay.FlutterOverlayWindow.closeOverlay();
-      } catch (_) {}
-      _overlayOpen = false;
-    }
+    await closeOverlayOnly();
     if (_running) {
       try {
         await FlutterForegroundTask.stopService();
       } catch (_) {}
       _running = false;
     }
+  }
+
+  /// إغلاق النافذة فقط (زر X فيها): الخدمة الأمامية والإشعار
+  /// يستمران لو شغالان. إيقاف الخدمة كاملةً يكون عبر stop().
+  Future<void> closeOverlayOnly() async {
+    if (!isAndroidApp) return;
+    await _host.closeOverlay();
+    _overlayOpen = false;
   }
 
   /// مزامنة الحالة مع الإشعار والنافذة والمهمة بعد كل تغيير.
@@ -258,18 +369,20 @@ class AndroidCounterService {
       );
     } catch (_) {}
     await _sendStateToTask(snap);
-    try {
-      await overlay.FlutterOverlayWindow.shareData(_snapshotToMap(snap));
-    } catch (_) {}
+    await _host.updateOverlay(_snapshotToMap(snap));
+    // تغيير الحجم من الإعدادات يسري فوراً على النافذة المفتوحة.
+    if (_overlayOpen && snap.pipSize != _lastPipSize) {
+      _lastPipSize = snap.pipSize;
+      await resizeOverlay(snap.pipSize);
+    }
   }
 
   /// تغيير حجم النافذة حسب الإعداد (يسري فوراً لو مفتوحة).
   Future<void> resizeOverlay(MiniPipSize size) async {
     if (!isAndroidApp || !_overlayOpen) return;
     final px = overlaySizePx(size, _density);
-    try {
-      await overlay.FlutterOverlayWindow.resizeOverlay(px.width, px.height, true);
-    } catch (_) {}
+    await _host.resizeOverlay(widthPx: px.width, heightPx: px.height);
+    _lastPipSize = size;
   }
 
   // ---------- تسليم التلقائي للخدمة والعكس ----------
@@ -314,24 +427,18 @@ class AndroidCounterService {
 
   // ---------- داخلي ----------
 
-  Future<void> _showOverlay(MiniSnapshot snap) async {
+  /// فتح النافذة عبر المضيف الأصلي (بكسلات + الحالة الأولية).
+  /// يرجع true لو فُتحت فعلاً.
+  Future<bool> _showOverlay(MiniSnapshot snap) async {
     final px = overlaySizePx(snap.pipSize, _density);
-    try {
-      await overlay.FlutterOverlayWindow.showOverlay(
-        height: px.height,
-        width: px.width,
-        alignment: overlay.OverlayAlignment.center,
-        enableDrag: true,
-        overlayTitle: 'السبحة',
-        overlayContent: snap.dhikrText,
-        positionGravity: overlay.PositionGravity.none,
-      );
-      _overlayOpen = true;
-      // أرسل الحالة للنافذة فور فتحها.
-      await overlay.FlutterOverlayWindow.shareData(_snapshotToMap(snap));
-    } catch (_) {
-      _overlayOpen = false;
-    }
+    final ok = await _host.showOverlay(
+      widthPx: px.width,
+      heightPx: px.height,
+      state: _snapshotToMap(snap),
+    );
+    _overlayOpen = ok;
+    if (ok) _lastPipSize = snap.pipSize;
+    return ok;
   }
 
   Map<String, dynamic> _snapshotToMap(MiniSnapshot snap) => {
@@ -396,16 +503,38 @@ class AndroidCounterService {
     }
   }
 
-  /// رسائل قادمة من النافذة العائمة: أفعال المستخدم فيها.
-  void _onOverlayMessage(dynamic message) {
-    if (message is! Map) return;
-    final map = Map<String, dynamic>.from(message);
-    final action = '${map['action'] ?? ''}';
-    if (action == 'tap' || action == 'autoToggle') {
-      onAction?.call(action);
-    } else if (action == 'close') {
-      _overlayOpen = false;
-      onOverlayClosed?.call();
+  /// أحداث قادمة من المضيف الأصلي للنافذة العائمة:
+  /// 'closed' (زر X — النافذة أقفلت نفسها فعلاً)،
+  /// 'action' (tap/autoToggle من النافذة)،
+  /// 'sizeChanged' (تغيير الحجم من داخل النافذة).
+  Future<dynamic> _onHostMethod(MethodCall call) async {
+    if (call.method != 'onOverlayEvent' || call.arguments is! Map) {
+      return null;
     }
+    final args = Map<String, dynamic>.from(call.arguments as Map);
+    final event = '${args['event'] ?? ''}';
+    switch (event) {
+      case 'closed':
+        _overlayOpen = false;
+        onOverlayClosed?.call();
+        break;
+      case 'action':
+        final action = '${args['action'] ?? ''}';
+        if (action == 'tap' || action == 'autoToggle') {
+          onAction?.call(action);
+        }
+        break;
+      case 'sizeChanged':
+        final sizeName = '${args['size'] ?? ''}';
+        for (final s in MiniPipSize.values) {
+          if (s.name == sizeName) {
+            _lastPipSize = s;
+            onOverlaySizeChanged?.call(s);
+            break;
+          }
+        }
+        break;
+    }
+    return null;
   }
 }

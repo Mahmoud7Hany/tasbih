@@ -33,11 +33,18 @@ class MiniCounterService extends ChangeNotifier {
   /// لو غير مربوط (اختبارات)، نكتفي بإغلاق الوضع.
   void Function()? onExternalClose;
 
+  /// غيّر المستخدم الحجم من داخل النافذة العائمة نفسها (ص/م/ك):
+  /// المتحكم يحفظه في الإعدادات ليبقى متسقاً مع شاشة الإعدادات.
+  void Function(MiniPipSize size)? onOverlaySizeChanged;
+
   MiniCounterService() {
     WebApis.onMiniAction = handleExternalAction;
     WebApis.onPipClosed = markClosed;
     android.onAction = handleExternalAction;
     android.onOverlayClosed = markClosed;
+    android.onOverlaySizeChanged = (size) {
+      onOverlaySizeChanged?.call(size);
+    };
     android.onTaskState = (state) {
       // حالة جديدة من مهمة الخلفية (عدّت أثناء غياب الواجهة):
       // تُدمج عند الرجوع للمقدمة من التخزين؛ هنا نكتفي بإشعار
@@ -62,7 +69,14 @@ class MiniCounterService extends ChangeNotifier {
 
   String get statusText {
     if (_isAndroid) {
-      if (!_settings.floatEnabled) return 'مغلق';
+      if (!_settings.floatEnabled) {
+        // النافذة مغلقة بزر X لكن الخدمة الأمامية ما زالت شغالة:
+        // العد التلقائي والإشعار يعملان، والمفتاح مقفول.
+        if (android.isRunning) {
+          return 'النافذة مغلقة — الإشعار والعد التلقائي يعملان';
+        }
+        return 'مغلق';
+      }
       if (activeMode == MiniMode.androidOverlay) {
         return 'مفتوح: نافذة عائمة فوق التطبيقات';
       }
@@ -175,6 +189,20 @@ class MiniCounterService extends ChangeNotifier {
     } catch (_) {
       return false;
     }
+  }
+
+  /// إغلاق النافذة العائمة فقط (زر X فيها): المفتاح يرجع مقفولاً
+  /// (مسؤولية المتحكم)، لكن الخدمة الأمامية والإشعار يستمران لو
+  /// شغالان. على الويب لا توجد خدمة منفصلة، فيُغلق الوضع كاملاً.
+  Future<void> closeOverlayOnly() async {
+    if (activeMode == MiniMode.none) return;
+    if (activeMode == MiniMode.androidOverlay) {
+      await android.closeOverlayOnly();
+      activeMode = MiniMode.none;
+      notifyListeners();
+      return;
+    }
+    await disable();
   }
 
   /// إغلاق العداد العائم (الوضع فقط؛ تغيير التفضيل floatEnabled

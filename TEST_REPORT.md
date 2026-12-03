@@ -8,7 +8,9 @@ flutter build web --release --web-renderer html --base-href /tasbih/ && python3 
 ```
 (الترقيع في `tool/patch_sw.py` ضروري بعد كل بناء؛ بدونه لا يعمل الأوفلاين تحت المسار الفرعي.)
 
-**نتائج البوابة:** `flutter analyze` — No issues found · `flutter test` — **114/114 ناجحة** (101 السابقة + 13 جديدة في `test/android_counter_test.dart` لخدمة الأندرويد) · `flutter build web` — ناجح · فحص حي محلي (Chrome headless عبر خادم 8322) — تم. **بناء 2026-12-03:** `main.dart.js` ‏md5 `dc792addc1b9f964733f3e41563c19b4` (2,894,839 بايت).
+**نتائج البوابة:** `flutter analyze` — No issues found · `flutter test` — **114/114 ناجحة** (101 السابقة + 13 جديدة في `test/android_counter_test.dart` لخدمة الأندرويد) · `flutter build web` — ناجح · فحص حي محلي (Chrome headless عبر خادم 8322) — تم. **بناء 2026-12-03:** `main.dart.js` ‏md5 `dc792addc1b9f964733f3e41563c19b4` (2,894,839 بايت) — gh-pages ‏`3b9253c3` + main ‏`384b0513` — الحي مطابق للبناء و`previoustrack` فيه 0.
+
+**إصلاح النافذة العائمة في الـ APK (2026-12-03، لم يُنشر بعد — بلا دفع GitHub ولا رفع):** استُبدلت `flutter_overlay_window` 1.0.2 بمضيف أصلي (Kotlin) بعد إثبات عطلها البنيوي بالكود (رسائل النافذة ترجع للنافذة نفسها ولا تصل للتطبيق — ولهذا كان زر X ميتاً)، وأُعيدت كتابة واجهة النافذة بتخطيط كسري كامل (لا overflow في أي مقاس) مع زر إغلاق X حقيقي 48×48 وسحب وتغيير حجم فوري. البوابات: analyze نضيف، **اختبارات 131/131** (114 + 15 ودجت/بروتوكول جديد في `test/overlay_window_test.dart` + `test/android_counter_test.dart`، ومقاسات جديدة 250×210 / 310×260 / 370×310)، و`flutter build apk --debug` ناجح، و`flutter build web` (HTML) ناجح — `main.dart.js` ‏md5 `61886384efa840618a5f7ff55e455c35` و`previoustrack` فيه 0. **الـ debug APK الجديد:** `build/app/outputs/flutter-apk/app-debug.apk` — 92,587,741 بايت، SHA-256 ‏`a42efd450e55c9847a138ae42fd3e09476b568bdccd2f206356de2410d7de6e9` (القديم `6331596b...`). لم يُختبر على جهاز بعد: اللمس على الإغلاق/السحب/تغيير الحجم والمقاسات الفعلية على Galaxy ما زالت بانتظار التجربة الحقيقية.
 
 ---
 

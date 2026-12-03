@@ -37,16 +37,19 @@ enum MiniPipSize { small, medium, large }
 }
 
 /// أبعاد نافذة الـ overlay في الـ APK (بالـ dp المنطقية؛ تُحوَّل
-/// لبكسلات عند الفتح حسب كثافة الشاشة لأن الإضافة تأخذ بكسلات).
-/// صغير 240×170، متوسط 300×210، كبير 360×250 (الأكبر افتراضياً).
+/// لبكسلات عند الفتح حسب كثافة الشاشة لأن المضيف الأصلي يأخذ بكسلات).
+/// أطول من السابق (240×170 كانت ضيقة وتفيض بـ 43px على الجهاز):
+/// التخطيط الجديد كسري بالكامل فلا يفيض أبداً، لكن هذه الأبعاد
+/// تضمن مساحة مريحة للعدد الكبير وزر +1.
+/// صغير 250×210، متوسط 310×260، كبير 370×310 (الأكبر افتراضياً).
 ({int width, int height}) overlaySizeDp(MiniPipSize size) {
   switch (size) {
     case MiniPipSize.small:
-      return (width: 240, height: 170);
+      return (width: 250, height: 210);
     case MiniPipSize.medium:
-      return (width: 300, height: 210);
+      return (width: 310, height: 260);
     case MiniPipSize.large:
-      return (width: 360, height: 250);
+      return (width: 370, height: 310);
   }
 }
 

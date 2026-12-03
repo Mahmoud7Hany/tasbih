@@ -75,6 +75,15 @@ Future<void> main() async {
   // إغلاق النافذة من الخارج (زر X / سحب الإشعار): المفتاح يرجع مقفولاً.
   mini.onExternalClose =
       () => unawaited(controller.handleMiniExternalClose());
+  // تغيير الحجم من داخل النافذة العائمة نفسها (ص/م/ك): يُحفظ في
+  // الإعدادات ليبقى متسقاً مع شاشة الإعدادات.
+  mini.onOverlaySizeChanged = (size) {
+    unawaited(
+      controller.updateSettings(
+        controller.settings.copyWith(miniPipSize: size),
+      ),
+    );
+  };
   // تهيئة الخدمة الأمامية (أندرويد فقط؛ على الويب ترجع فوراً).
   await mini.android.init();
   await controller.load();
@@ -88,7 +97,7 @@ Future<void> main() async {
 }
 
 /// نقطة دخول النافذة العائمة (محرك Flutter منفصل).
-/// تبحث عنها إضافة flutter_overlay_window بالاسم «overlayMain».
+/// يبحث عنها المضيف الأصلي (TasbihOverlayHost) بالاسم «overlayMain».
 @pragma('vm:entry-point')
 void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
