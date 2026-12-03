@@ -231,6 +231,74 @@ void main() {
     });
   });
 
+  group('حجم النافذة العائمة (إصلاح 2026-12-03)', () {
+    test('أبعاد canvas الفيديو للثلاثة', () {
+      expect(pipCanvasSize(MiniPipSize.small), (width: 640, height: 360));
+      expect(pipCanvasSize(MiniPipSize.medium), (width: 640, height: 480));
+      expect(pipCanvasSize(MiniPipSize.large), (width: 600, height: 600));
+    });
+
+    test('نسب أبعاد canvas داخل حد Chromium [1/2.39, 2.39]', () {
+      for (final size in MiniPipSize.values) {
+        final d = pipCanvasSize(size);
+        final ratio = d.width / d.height;
+        expect(ratio, greaterThanOrEqualTo(1 / 2.39));
+        expect(ratio, lessThanOrEqualTo(2.39));
+      }
+    });
+
+    test('أبعاد نافذة document PiP: كبير > متوسط > صغير', () {
+      final s = pipWindowSize(MiniPipSize.small);
+      final m = pipWindowSize(MiniPipSize.medium);
+      final l = pipWindowSize(MiniPipSize.large);
+      expect(s, (width: 380, height: 230));
+      expect(m, (width: 480, height: 320));
+      expect(l, (width: 560, height: 440));
+      expect(l.width, greaterThan(m.width));
+      expect(m.width, greaterThan(s.width));
+      expect(l.height, greaterThan(m.height));
+      expect(m.height, greaterThan(s.height));
+    });
+
+    test('round-trip لإعداد miniPipSize', () {
+      const s = AppSettings(miniPipSize: MiniPipSize.small);
+      final restored = AppSettings.fromJson(s.toJsonString());
+      expect(restored.miniPipSize, MiniPipSize.small);
+      const m = AppSettings(miniPipSize: MiniPipSize.medium);
+      expect(AppSettings.fromJson(m.toJsonString()).miniPipSize,
+          MiniPipSize.medium);
+    });
+
+    test('من الإعدادات الافتراضية: الحجم كبير', () {
+      expect(const AppSettings().miniPipSize, MiniPipSize.large);
+    });
+
+    test('fromJson بقيمة تالفة يرجع large', () {
+      final restored =
+          AppSettings.fromJson('{"miniPipSize": "ضخم"}');
+      expect(restored.miniPipSize, MiniPipSize.large);
+    });
+
+    test('افتراضيات MiniSnapshot: pipSize large وgoal صفر', () {
+      const snap = MiniSnapshot(
+        count: 5,
+        countText: '٥',
+        dhikrText: 'سبحان الله',
+        dhikrId: 'default_1',
+        autoRunning: false,
+        autoPaused: false,
+        primary: 0xFF0E7C5B,
+        container: 0xFFD0E8DD,
+        onContainer: 0xFF0B3D2E,
+        surface: 0xFFFFFFFF,
+        updatedAtMs: 1700000000000,
+        useArabicDigits: true,
+      );
+      expect(snap.pipSize, MiniPipSize.large);
+      expect(snap.goal, 0);
+    });
+  });
+
   group('لقطة MiniSnapshot', () {
     const snap = MiniSnapshot(
       count: 33,

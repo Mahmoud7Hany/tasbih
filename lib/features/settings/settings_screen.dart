@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/logic/mini_counter_logic.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/arabic_numbers.dart';
 import '../../core/utils/validators.dart';
@@ -209,6 +210,60 @@ class SettingsScreen extends StatelessWidget {
                           );
                         }
                       },
+                    ),
+                  ),
+                  Padding(
+                    padding:
+                        const EdgeInsets.only(top: 4, bottom: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('حجم النافذة العائمة'),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            ChoiceChip(
+                              label: const IgnorePointer(
+                                  child: Text('صغير')),
+                              selected:
+                                  s.miniPipSize == MiniPipSize.small,
+                              onSelected: (_) =>
+                                  controller.updateSettings(
+                                      s.copyWith(
+                                          miniPipSize:
+                                              MiniPipSize.small)),
+                            ),
+                            ChoiceChip(
+                              label: const IgnorePointer(
+                                  child: Text('متوسط')),
+                              selected:
+                                  s.miniPipSize == MiniPipSize.medium,
+                              onSelected: (_) =>
+                                  controller.updateSettings(
+                                      s.copyWith(
+                                          miniPipSize:
+                                              MiniPipSize.medium)),
+                            ),
+                            ChoiceChip(
+                              label: const IgnorePointer(
+                                  child: Text('كبير')),
+                              selected:
+                                  s.miniPipSize == MiniPipSize.large,
+                              onSelected: (_) =>
+                                  controller.updateSettings(
+                                      s.copyWith(
+                                          miniPipSize:
+                                              MiniPipSize.large)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'صغير: عريضة قصيرة • متوسط: 4:3 • كبير: مربعة وهي الأكبر. يسري عند الفتح التالي، ويمكنك تكبير النافذة بإصبعين أو بضغطتين',
+                          style: TextStyle(fontSize: 13, height: 1.6),
+                        ),
+                      ],
                     ),
                   ),
                   SwitchListTile(

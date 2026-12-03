@@ -3,6 +3,8 @@
 
 import 'dart:convert';
 
+import '../../core/logic/mini_counter_logic.dart';
+
 enum ThemeModeChoice { system, light, dark }
 
 enum ColorTheme { emerald, calmBlue, violet, warmBrown, amoled }
@@ -23,6 +25,7 @@ class AppSettings {
   final bool wakeLockEnabled;
   final bool floatEnabled; // العداد العائم فوق التطبيقات (PiP أو إشعار ثابت)
   final bool bubbleEnabled; // بالون عائم داخل التطبيق
+  final MiniPipSize miniPipSize; // حجم النافذة العائمة (صغير/متوسط/كبير)
   final bool installBannerDismissed;
   // إعدادات إضافية قررناها لمستخدم عادي (بدون سؤال):
   final bool showProgressBar; // إظهار/إخفاء شريط التقدم
@@ -45,6 +48,7 @@ class AppSettings {
     this.wakeLockEnabled = false,
     this.floatEnabled = false,
     this.bubbleEnabled = false,
+    this.miniPipSize = MiniPipSize.large,
     this.installBannerDismissed = false,
     this.showProgressBar = true,
     this.largeButton = false,
@@ -70,6 +74,7 @@ class AppSettings {
     bool? wakeLockEnabled,
     bool? floatEnabled,
     bool? bubbleEnabled,
+    MiniPipSize? miniPipSize,
     bool? installBannerDismissed,
     bool? showProgressBar,
     bool? largeButton,
@@ -92,6 +97,7 @@ class AppSettings {
       wakeLockEnabled: wakeLockEnabled ?? this.wakeLockEnabled,
       floatEnabled: floatEnabled ?? this.floatEnabled,
       bubbleEnabled: bubbleEnabled ?? this.bubbleEnabled,
+      miniPipSize: miniPipSize ?? this.miniPipSize,
       installBannerDismissed:
           installBannerDismissed ?? this.installBannerDismissed,
       showProgressBar: showProgressBar ?? this.showProgressBar,
@@ -116,6 +122,7 @@ class AppSettings {
         'wakeLockEnabled': wakeLockEnabled,
         'floatEnabled': floatEnabled,
         'bubbleEnabled': bubbleEnabled,
+        'miniPipSize': miniPipSize.name,
         'installBannerDismissed': installBannerDismissed,
         'showProgressBar': showProgressBar,
         'largeButton': largeButton,
@@ -165,6 +172,8 @@ class AppSettings {
         wakeLockEnabled: json['wakeLockEnabled'] == true,
         floatEnabled: json['floatEnabled'] == true,
         bubbleEnabled: json['bubbleEnabled'] == true,
+        miniPipSize: _enum(MiniPipSize.values, json['miniPipSize'],
+            MiniPipSize.large),
         installBannerDismissed: json['installBannerDismissed'] == true,
         showProgressBar: json['showProgressBar'] != false,
         largeButton: json['largeButton'] == true,

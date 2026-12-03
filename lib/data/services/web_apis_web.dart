@@ -554,8 +554,9 @@ class WebApis {
       if (!supportsDocumentPip) return false;
       final dpp = js_util.getProperty(html.window, 'documentPictureInPicture');
       if (dpp == null) return false;
+      final winSize = pipWindowSize(snap.pipSize);
       final win = await js_util.promiseToFuture(js_util.callMethod(
-          dpp, 'requestWindow', [js_util.jsify({'width': 380, 'height': 230})]));
+          dpp, 'requestWindow', [js_util.jsify({'width': winSize.width, 'height': winSize.height})]));
       final doc = js_util.getProperty(win, 'document');
       final body = js_util.getProperty(doc, 'body');
       js_util.setProperty(
@@ -635,19 +636,22 @@ class WebApis {
   static Future<bool> openVideoPip(MiniSnapshot snap) async {
     try {
       if (!supportsVideoPip) return false;
+      final canvasSize = pipCanvasSize(snap.pipSize);
       // تحميل الخط العربي قبل أول رسم (مهلة قصيرة؛ الفشل لا يمنع الرسم).
+      // العدد الآن بأرقام غربية بخط نظام، فالتحميل لنص الذكر فقط.
       try {
         final fonts = html.document.fonts;
         if (fonts != null) {
           await js_util
               .promiseToFuture(js_util.callMethod(fonts, 'load', [
-                'bold 120px "Noto Sans Arabic", sans-serif',
-                snap.countText
+                'bold ${(canvasSize.height * 0.07).round()}px "Noto Sans Arabic", sans-serif',
+                snap.dhikrText
               ]))
               .timeout(const Duration(seconds: 2));
         }
       } catch (_) {}
-      _miniCanvas = html.CanvasElement(width: 480, height: 270);
+      _miniCanvas =
+          html.CanvasElement(width: canvasSize.width, height: canvasSize.height);
       _drawMiniCanvas(snap);
       final stream = _miniCanvas!.captureStream(1);
       _miniStream = stream;
@@ -684,9 +688,18 @@ class WebApis {
       final video = _miniVideo;
       _miniVideo = null;
       if (video != null) {
+        // الخروج البرمجي فقط لو ما زال فيديو في الـ PiP؛ بعد حدث
+        // leavepictureinpicture يكون غادر أصلاً، واستدعاؤه بلا
+        // عنصر يرفض الـ promise بلا معالج (خطأ كونسول عند كل خروج).
         try {
-          js_util.callMethod(
-              html.document, 'exitPictureInPicture', []);
+          final pipEl =
+              js_util.getProperty(html.document, 'pictureInPictureElement');
+          if (pipEl != null) {
+            unawaited(js_util
+                .promiseToFuture(js_util.callMethod(
+                    html.document, 'exitPictureInPicture', []))
+                .catchError((_) {}));
+          }
         } catch (_) {}
         video.pause();
         video.remove();
@@ -704,35 +717,79 @@ class WebApis {
     } catch (_) {}
   }
 
-  /// رسم العداد على الـ canvas (480×270) بألوان الثيم الحالية.
+  /// رسم العداد على الـ canvas بألوان الثيم الحالية.
+  /// التخطيط نسبي لأبعاد الـ canvas الفعلية (لا أرقام ثابتة):
+  /// نص الذكر أعلى، والعدد ضخم بأرقام غربية في المنتصف يملأ العرض،
+  /// وشريط تقدّم + «عدد / هدف» عند وجود هدف، وسطر تلميح سفلي.
+  /// الأرقام الغربية بخط نظام عريض (system-ui) لأن الخط العربي كان
+  /// يرسم «٠» كشكل معين مائل في بعض أجهزة أندرويد.
   static void _drawMiniCanvas(MiniSnapshot snap) {
     try {
       final canvas = _miniCanvas;
       if (canvas == null) return;
       final ctx = canvas.context2D;
-      const fontFamily = '"Noto Sans Arabic", sans-serif';
+      final w = canvas.width!.toDouble();
+      final h = canvas.height!.toDouble();
+      const arabicFont = '"Noto Sans Arabic", sans-serif';
+      const latinFont = 'system-ui, Roboto, "Segoe UI", sans-serif';
       ctx.direction = 'rtl';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      // الخلفية.
       ctx.fillStyle = _css(snap.container);
-      ctx.fillRect(0, 0, 480, 270);
+      ctx.fillRect(0, 0, w, h);
+      final hasGoal = snap.goal > 0;
+      // نص الذكر أعلى (~7% من الارتفاع)، ملفوف لسطرين كحد أقصى.
+      final dhikrPx = (h * 0.07).round();
       ctx.fillStyle = _css(snap.onContainer);
-      ctx.font = 'bold 30px $fontFamily';
-      final lines = _wrapText(ctx, snap.dhikrText, 440);
-      var y = 42.0;
+      ctx.font = 'bold ${dhikrPx}px $arabicFont';
+      final lines = _wrapText(ctx, snap.dhikrText, w * 0.88);
+      final lineH = dhikrPx * 1.35;
+      var y = h * 0.04 + dhikrPx * 0.5;
       for (final line in lines.take(2)) {
-        ctx.fillText(line, 240, y);
-        y += 38;
+        ctx.fillText(line, w / 2, y);
+        y += lineH;
       }
+      // العدد بأرقام غربية ضخمة: يبدأ من ~45% من الارتفاع ويقلّص
+      // حتى يدخل في 92% من العرض.
+      final countStr = snap.count.toString();
+      var countPx = (h * 0.45).round();
       ctx.fillStyle = _css(snap.primary);
-      ctx.font = 'bold 120px $fontFamily';
-      ctx.fillText(snap.countText, 240, 165);
-      ctx.fillStyle = _cssWithAlpha(snap.onContainer, 0.75);
-      ctx.font = '24px $fontFamily';
-      ctx.fillText(
-          snap.autoRunning ? 'تلقائي يعمل' : 'يدوي — اضغط +1 من الإشعار',
-          240,
-          242);
+      ctx.font = '800 ${countPx}px $latinFont';
+      while (countPx > 20 && _textWidth(ctx, countStr) > w * 0.92) {
+        countPx = (countPx * 0.9).floor();
+        ctx.font = '800 ${countPx}px $latinFont';
+      }
+      final countY = hasGoal ? h * 0.46 : h * 0.52;
+      ctx.fillText(countStr, w / 2, countY);
+      if (hasGoal) {
+        // شريط التقدم (عرض 70%) + نص «عدد / هدف» تحته.
+        final barW = w * 0.70;
+        final barH = (h * 0.03).clamp(4.0, 16.0);
+        final barX = (w - barW) / 2;
+        final barY = h * 0.78 - barH / 2;
+        final progress =
+            (snap.count / snap.goal).clamp(0.0, 1.0).toDouble();
+        ctx.fillStyle = _cssWithAlpha(snap.onContainer, 0.25);
+        _roundRect(ctx, barX, barY, barW, barH, barH / 2);
+        ctx.fill();
+        ctx.fillStyle = _css(snap.primary);
+        if (progress > 0) {
+          // RTL: الملء يبدأ من اليمين لا من اليسار.
+          final fillW = barW * progress;
+          _roundRect(ctx, barX + barW - fillW, barY, fillW, barH, barH / 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = _cssWithAlpha(snap.onContainer, 0.85);
+        final goalPx = (h * 0.045).round();
+        ctx.font = 'bold ${goalPx}px $latinFont';
+        ctx.fillText('$countStr / ${snap.goal}', w / 2, h * 0.86);
+      }
+      // سطر تلميح سفلي: التالي +1، السابق -1.
+      ctx.fillStyle = _cssWithAlpha(snap.onContainer, 0.65);
+      final hintPx = (h * 0.04).round();
+      ctx.font = 'bold ${hintPx}px $arabicFont';
+      ctx.fillText('التالي +1  •  السابق -1', w / 2, hasGoal ? h * 0.94 : h * 0.90);
       // إطار جديد للفيديو فوراً (وإلا قد يبقى الإطار القديم في الـ PiP).
       try {
         final tracks = _miniStream?.getVideoTracks();
@@ -741,6 +798,22 @@ class WebApis {
         }
       } catch (_) {}
     } catch (_) {}
+  }
+
+  /// مستطيل مستدير على الـ canvas (المسار فقط، بلا ملء).
+  static void _roundRect(html.CanvasRenderingContext2D ctx, double x,
+      double y, double w, double h, double r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
   }
 
   /// تحديث الرقم في الوضع النشط (نافذة PiP / فيديو PiP / إشعار ثابت).
@@ -848,6 +921,13 @@ class WebApis {
         }),
       ]);
       js_util.setProperty(ms, 'metadata', meta);
+      // حالة التشغيل تعكس أيقونة تشغيل/إيقاف في نافذة الـ PiP:
+      // 'playing' أثناء التلقائي (الأيقونة = إيقاف)، و'paused' عند
+      // التوقف (الأيقونة = تشغيل).
+      try {
+        js_util.setProperty(
+            ms, 'playbackState', snap.autoRunning ? 'playing' : 'paused');
+      } catch (_) {}
     } catch (_) {}
   }
 

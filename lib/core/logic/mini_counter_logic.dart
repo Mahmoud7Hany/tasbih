@@ -6,6 +6,35 @@
 /// نافذة PiP تفاعلية (سطح مكتب) ← فيديو PiP (أندرويد) ← إشعار ثابت.
 enum MiniMode { none, documentPip, videoPip, notification }
 
+/// حجم النافذة العائمة (اختيار المستخدم في الإعدادات).
+enum MiniPipSize { small, medium, large }
+
+/// أبعاد الـ canvas لفيديو PiP حسب الحجم المختار.
+/// كلها داخل حد Chromium لنسبة الأبعاد [1/2.39, 2.39]:
+/// صغير 16:9 عريضة قصيرة، متوسط 4:3، كبير مربعة 1:1 (الأكبر افتراضياً).
+({int width, int height}) pipCanvasSize(MiniPipSize size) {
+  switch (size) {
+    case MiniPipSize.small:
+      return (width: 640, height: 360);
+    case MiniPipSize.medium:
+      return (width: 640, height: 480);
+    case MiniPipSize.large:
+      return (width: 600, height: 600);
+  }
+}
+
+/// أبعاد نافذة document PiP (سطح المكتب) حسب الحجم المختار.
+({int width, int height}) pipWindowSize(MiniPipSize size) {
+  switch (size) {
+    case MiniPipSize.small:
+      return (width: 380, height: 230);
+    case MiniPipSize.medium:
+      return (width: 480, height: 320);
+    case MiniPipSize.large:
+      return (width: 560, height: 440);
+  }
+}
+
 /// اختيار أفضل وضع متاح حسب أعلام الدعم.
 MiniMode pickMiniMode({
   required bool documentPip,
@@ -67,6 +96,12 @@ class MiniSnapshot {
   final int updatedAtMs;
   final bool useArabicDigits;
 
+  /// حجم النافذة العائمة المطلوب (لرسم الـ canvas ونافذة document PiP).
+  final MiniPipSize pipSize;
+
+  /// هدف الذكر الحالي (0 = مفتوح بلا حد) — لشريط التقدم في الـ canvas.
+  final int goal;
+
   const MiniSnapshot({
     required this.count,
     required this.countText,
@@ -80,6 +115,8 @@ class MiniSnapshot {
     required this.surface,
     required this.updatedAtMs,
     required this.useArabicDigits,
+    this.pipSize = MiniPipSize.large,
+    this.goal = 0,
   });
 
   /// ما يُحفظ في IndexedDB (حالة الإشعار الثابت).

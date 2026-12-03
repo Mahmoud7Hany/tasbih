@@ -227,6 +227,8 @@ class CounterController extends ChangeNotifier {
       surface: scheme.surface.value,
       updatedAtMs: _miniLocalUpdatedAtMs,
       useArabicDigits: s.showArabicDigits,
+      pipSize: s.miniPipSize,
+      goal: counter.target,
     );
   }
 
@@ -520,6 +522,7 @@ class CounterController extends ChangeNotifier {
     _startEngine(interval, DateTime.now());
     await _saveCurrent();
     notifyListeners();
+    _syncMini();
   }
 
   Future<void> pauseAuto() async {
@@ -530,6 +533,9 @@ class CounterController extends ChangeNotifier {
     await wakeLock.release();
     await _saveCurrent();
     notifyListeners();
+    // بلا تكات بعد الإيقاف، لا أحد يحدّث حالة Media Session،
+    // فتظل أيقونة التشغيل/الإيقاف في الـ PiP على «playing».
+    _syncMini();
   }
 
   Future<void> resumeAuto() async {
@@ -544,6 +550,7 @@ class CounterController extends ChangeNotifier {
     await _saveAutoRun();
     if (settings.wakeLockEnabled) unawaited(wakeLock.acquire());
     notifyListeners();
+    _syncMini();
   }
 
   Future<void> stopAuto() async {
@@ -558,6 +565,7 @@ class CounterController extends ChangeNotifier {
     _engine = null;
     await storage.clearAutoRun();
     await wakeLock.release();
+    _syncMini();
   }
 
   /// كل تكة دورية: نحسب المستحق من ساعة الحائط (وليس بعدّ التكات).
