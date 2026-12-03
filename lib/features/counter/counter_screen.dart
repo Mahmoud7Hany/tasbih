@@ -388,6 +388,25 @@ class _CounterScreenState extends State<CounterScreen> {
                 style: TextStyle(fontSize: 12, height: 1.6),
               ),
             ],
+            const SizedBox(height: 12),
+            // زر العداد العائم (نافذة PiP / إشعار ثابت حسب دعم المتصفح).
+            ListenableBuilder(
+              listenable: controller.mini,
+              builder: (context, _) => OutlinedButton.icon(
+                onPressed: () async {
+                  final err = await controller.toggleMini();
+                  if (err != null && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(err)),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.picture_in_picture_alt),
+                label: IgnorePointer(child: Text(controller.mini.isOpen
+                    ? 'إغلاق العداد العائم'
+                    : 'عداد عائم')),
+              ),
+            ),
           ],
         ),
       ),

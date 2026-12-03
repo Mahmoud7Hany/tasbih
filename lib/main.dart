@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'core/errors/error_handler.dart';
 import 'core/theme/app_theme.dart';
 import 'data/models/settings.dart';
+import 'data/services/mini_counter_service.dart';
 import 'data/services/share_service.dart';
 import 'data/services/sound_service.dart';
 import 'data/services/storage_service.dart';
@@ -17,6 +18,7 @@ import 'data/services/wake_lock_service.dart';
 import 'data/services/web_apis.dart';
 import 'features/counter/counter_controller.dart';
 import 'features/counter/counter_screen.dart';
+import 'features/counter/mini_bubble.dart';
 import 'features/settings/onboarding_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/stats/stats_screen.dart';
@@ -48,6 +50,7 @@ Future<void> main() async {
   final vibration = VibrationService(initialSettings);
   final wakeLock = WakeLockService(initialSettings);
   const share = ShareService();
+  final mini = MiniCounterService();
 
   final controller = CounterController(
     storage: storage,
@@ -55,7 +58,10 @@ Future<void> main() async {
     vibration: vibration,
     wakeLock: wakeLock,
     share: share,
+    mini: mini,
   );
+  // أفعال العداد المصغر (نافذة PiP / إشعار / Media Session) تعود للمتحكم.
+  mini.onAction = controller.handleMiniAction;
   await controller.load();
 
   // الرجوع من الخلفية (visibilitychange) -> back-fill فوراً.
@@ -168,29 +174,37 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       StatsScreen(),
       SettingsScreen(),
     ];
-    return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: Semantics(
-        label: 'التنقل الرئيسي',
-        child: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.fingerprint),
-              label: 'السبحة',
+    // البالون العائم فوق كل التبويبات (Stack فوق الـ Scaffold).
+    final bubbleEnabled =
+        context.watch<CounterController>().settings.bubbleEnabled;
+    return Stack(
+      children: [
+        Scaffold(
+          body: IndexedStack(index: _index, children: pages),
+          bottomNavigationBar: Semantics(
+            label: 'التنقل الرئيسي',
+            child: NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.fingerprint),
+                  label: 'السبحة',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.bar_chart),
+                  label: 'الإحصائيات',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.settings),
+                  label: 'الإعدادات',
+                ),
+              ],
             ),
-            NavigationDestination(
-              icon: Icon(Icons.bar_chart),
-              label: 'الإحصائيات',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.settings),
-              label: 'الإعدادات',
-            ),
-          ],
+          ),
         ),
-      ),
+        if (bubbleEnabled) const MiniBubble(),
+      ],
     );
   }
 }

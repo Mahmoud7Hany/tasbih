@@ -194,6 +194,47 @@ class SettingsScreen extends StatelessWidget {
                     ],
                   ),
                 ]),
+                _section(context, 'العداد المصغر', [
+                  ListenableBuilder(
+                    listenable: controller.mini,
+                    builder: (context, _) => SwitchListTile(
+                      title: const Text('العداد العائم فوق التطبيقات'),
+                      subtitle: Text(controller.mini.statusText),
+                      value: s.floatEnabled,
+                      onChanged: (v) async {
+                        final err = await controller.setFloatEnabled(v);
+                        if (err != null && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(err)),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  SwitchListTile(
+                    title: const Text('بالون عائم داخل التطبيق'),
+                    subtitle: const Text(
+                        'بالون صغير قابل للسحب يظهر على كل شاشات التطبيق'),
+                    value: s.bubbleEnabled,
+                    onChanged: (v) => controller.updateSettings(
+                        s.copyWith(bubbleEnabled: v)),
+                  ),
+                  SwitchListTile(
+                    title: const Text('الشاشة منورة أثناء العد'),
+                    subtitle: Text(controller.wakeLock.supported
+                        ? (controller.wakeLock.isHeld
+                            ? 'مفعّل الآن أثناء الجلسة'
+                            : 'مدعوم في هذا المتصفح')
+                        : 'غير مدعوم في هذا المتصفح — الميزة متعطلة بهدوء'),
+                    value: s.wakeLockEnabled,
+                    onChanged: (v) => controller.updateSettings(
+                        s.copyWith(wakeLockEnabled: v)),
+                  ),
+                  const Text(
+                    'ملاحظة صادقة: على أندرويد يظهر العداد في نافذة عائمة فوق التطبيقات، ولو متصفحك لا يدعمها يظهر إشعار ثابت بدلاً منها. إذن الإشعارات يُطلب فقط لما تشغّل العداد العائم، ولا توجد أي تذكيرات مجدولة.',
+                    style: TextStyle(fontSize: 13, height: 1.6),
+                  ),
+                ]),
                 _section(context, 'الأهداف', [
                   Row(
                     children: [
@@ -266,19 +307,6 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('إبقاء الشاشة مضاءة أثناء الجلسة'),
-                    subtitle: Text(controller.wakeLock.supported
-                        ? (controller.wakeLock.isHeld
-                            ? 'مفعّل الآن أثناء الجلسة'
-                            : 'مدعوم في هذا المتصفح')
-                        : 'غير مدعوم في هذا المتصفح — الميزة متعطلة بهدوء'),
-                    value: s.wakeLockEnabled,
-                    onChanged: (v) => controller.updateSettings(
-                        s.copyWith(wakeLockEnabled: v)),
                   ),
                 ]),
                 _section(context, 'البيانات', [

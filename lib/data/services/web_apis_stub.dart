@@ -3,6 +3,8 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/logic/mini_counter_logic.dart';
+
 class WebApis {
   static final ValueNotifier<bool> installAvailable =
       ValueNotifier<bool>(false);
@@ -12,6 +14,10 @@ class WebApis {
   /// يُستدعى عند رجوع الصفحة للمقدمة (visibilitychange -> visible).
   static void Function()? onVisibilityReturn;
 
+  /// أفعال العداد المصغر (خارج الويب: لا تُستدعى أبداً).
+  static void Function(String action)? onMiniAction;
+  static void Function()? onPipClosed;
+
   static void ensureInitialized() {}
 
   /// هل التطبيق يعمل مثبّتاً (standalone)؟ خارج الويب: لا.
@@ -20,6 +26,28 @@ class WebApis {
   static bool get supportsVibration => false;
   static bool get supportsWakeLock => false;
   static bool get supportsShare => false;
+
+  // العداد المصغر — خارج الويب: كل شيء غير مدعوم بهدوء.
+  static bool get supportsDocumentPip => false;
+  static bool get supportsVideoPip => false;
+  static bool get supportsMediaSession => false;
+  static bool get supportsNotifications => false;
+  static bool get supportsAnyMini => false;
+  static String get notificationPermission => 'denied';
+  static Future<String> requestNotificationPermission() async => 'denied';
+  static Future<bool> openDocumentPip(MiniSnapshot snap) async => false;
+  static Future<bool> openVideoPip(MiniSnapshot snap) async => false;
+  static Future<bool> openNotificationMini(MiniSnapshot snap) async => false;
+  static Future<void> updateMiniCounter(MiniSnapshot snap) async {}
+  static Future<void> closeMiniCounter() async {}
+  static void setupMediaSession(MiniSnapshot snap) {}
+  static Future<void> writeMiniStateToIdb(Map<String, dynamic> state) async {}
+  static Future<Map<String, dynamic>?> readMiniStateFromIdb() async => null;
+  static Future<bool> sendMiniToSw(Map<String, dynamic> message) async =>
+      false;
+  static String get tickerMode => 'none';
+  static void startMiniTicker(void Function() onTick) {}
+  static void stopMiniTicker() {}
 
   static Future<bool> promptInstall() async => false;
   static Future<bool> vibrate(int milliseconds) async => false;

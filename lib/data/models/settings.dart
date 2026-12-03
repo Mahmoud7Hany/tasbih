@@ -21,6 +21,8 @@ class AppSettings {
   final double defaultAutoInterval; // ثوانٍ 0.3 .. 10
   final int dailyGoal; // هدف يومي
   final bool wakeLockEnabled;
+  final bool floatEnabled; // العداد العائم فوق التطبيقات (PiP أو إشعار ثابت)
+  final bool bubbleEnabled; // بالون عائم داخل التطبيق
   final bool installBannerDismissed;
   // إعدادات إضافية قررناها لمستخدم عادي (بدون سؤال):
   final bool showProgressBar; // إظهار/إخفاء شريط التقدم
@@ -41,6 +43,8 @@ class AppSettings {
     this.defaultAutoInterval = 1.0,
     this.dailyGoal = 1000,
     this.wakeLockEnabled = false,
+    this.floatEnabled = false,
+    this.bubbleEnabled = false,
     this.installBannerDismissed = false,
     this.showProgressBar = true,
     this.largeButton = false,
@@ -64,6 +68,8 @@ class AppSettings {
     double? defaultAutoInterval,
     int? dailyGoal,
     bool? wakeLockEnabled,
+    bool? floatEnabled,
+    bool? bubbleEnabled,
     bool? installBannerDismissed,
     bool? showProgressBar,
     bool? largeButton,
@@ -84,6 +90,8 @@ class AppSettings {
       defaultAutoInterval: defaultAutoInterval ?? this.defaultAutoInterval,
       dailyGoal: dailyGoal ?? this.dailyGoal,
       wakeLockEnabled: wakeLockEnabled ?? this.wakeLockEnabled,
+      floatEnabled: floatEnabled ?? this.floatEnabled,
+      bubbleEnabled: bubbleEnabled ?? this.bubbleEnabled,
       installBannerDismissed:
           installBannerDismissed ?? this.installBannerDismissed,
       showProgressBar: showProgressBar ?? this.showProgressBar,
@@ -106,6 +114,8 @@ class AppSettings {
         'defaultAutoInterval': defaultAutoInterval,
         'dailyGoal': dailyGoal,
         'wakeLockEnabled': wakeLockEnabled,
+        'floatEnabled': floatEnabled,
+        'bubbleEnabled': bubbleEnabled,
         'installBannerDismissed': installBannerDismissed,
         'showProgressBar': showProgressBar,
         'largeButton': largeButton,
@@ -153,6 +163,8 @@ class AppSettings {
             ? (json['dailyGoal'] as int).clamp(10, 100000)
             : 1000,
         wakeLockEnabled: json['wakeLockEnabled'] == true,
+        floatEnabled: json['floatEnabled'] == true,
+        bubbleEnabled: json['bubbleEnabled'] == true,
         installBannerDismissed: json['installBannerDismissed'] == true,
         showProgressBar: json['showProgressBar'] != false,
         largeButton: json['largeButton'] == true,

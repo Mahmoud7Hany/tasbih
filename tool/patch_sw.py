@@ -69,6 +69,141 @@ NEW_ONLINE_FIRST = """    }).catch((error) => {
       });
     })"""
 
+# --- [tasbih-mini v3] العداد المصغر: إشعار ثابت احتياطي بأزرار +1 وتشغيل/إيقاف.
+# يعمل فقط عندما يكون وضع الإشعار هو النشط؛ لا تذكيرات ولا جدولة.
+# يُلحق في نهاية الملف مرة واحدة (idempotent عبر العلامة).
+MINI_MARKER = "[tasbih-mini v3]"
+MINI_BLOCK = """
+/* [tasbih-mini v3] العداد المصغر: إشعار ثابت احتياطي بأزرار +1 وتشغيل/إيقاف.
+   يعمل فقط عندما يكون وضع الإشعار هو النشط؛ لا تذكيرات ولا جدولة. */
+(function () {
+  var MINI_DB = 'tasbih-mini';
+  var MINI_STORE = 'state';
+  var MINI_TAG = 'tasbih-mini';
+
+  function formatMiniCount(n, arabic) {
+    var s = String(n);
+    if (arabic === false) return s;
+    return s.replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[Number(d)]; });
+  }
+
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open(MINI_DB, 1);
+      req.onupgradeneeded = function (e) {
+        var db = e.target.result;
+        if (!db.objectStoreNames.contains(MINI_STORE)) {
+          db.createObjectStore(MINI_STORE);
+        }
+      };
+      req.onsuccess = function (e) { resolve(e.target.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+
+  function getState() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(MINI_STORE, 'readonly');
+        var req = tx.objectStore(MINI_STORE).get('current');
+        req.onsuccess = function () {
+          var value = req.result;
+          db.close();
+          if (typeof value !== 'string' || !value) { resolve(null); return; }
+          try { resolve(JSON.parse(value)); } catch (e) { resolve(null); }
+        };
+        req.onerror = function () { db.close(); reject(req.error); };
+      });
+    });
+  }
+
+  function putState(s) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(MINI_STORE, 'readwrite');
+        tx.objectStore(MINI_STORE).put(JSON.stringify(s), 'current');
+        tx.oncomplete = function () { db.close(); resolve(); };
+        tx.onerror = function () { db.close(); reject(tx.error); };
+      });
+    });
+  }
+
+  function showMini(s) {
+    var title = s.dhikrText || 'سبحة إلكترونية ذكية';
+    var body = 'العدد: ' + formatMiniCount(s.count || 0, s.useArabicDigits) +
+      (s.autoRunning ? ' • تلقائي يعمل' : '');
+    return self.registration.showNotification(title, {
+      body: body,
+      tag: MINI_TAG,
+      requireInteraction: true,
+      silent: true,
+      actions: [
+        { action: 'plus', title: '+١' },
+        { action: 'toggle', title: s.autoRunning ? 'إيقاف التلقائي' : 'تشغيل التلقائي' }
+      ],
+      data: { count: s.count || 0 }
+    });
+  }
+
+  self.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'tasbih-mini-show') {
+      event.waitUntil(putState(data).then(function () { return showMini(data); }));
+    } else if (data.type === 'tasbih-mini-hide') {
+      event.waitUntil(
+        self.registration.getNotifications({ tag: MINI_TAG }).then(function (list) {
+          list.forEach(function (n) { n.close(); });
+        })
+      );
+    }
+  });
+
+  self.addEventListener('notificationclick', function (event) {
+    if (!event.notification || event.notification.tag !== MINI_TAG) return;
+    var action = event.action;
+    event.notification.close();
+    if (!action) {
+      event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+          for (var i = 0; i < list.length; i++) {
+            if ('focus' in list[i]) return list[i].focus();
+          }
+          return self.clients.openWindow('./');
+        })
+      );
+      return;
+    }
+    event.waitUntil(
+      getState().then(function (s) {
+        if (!s) return;
+        if (action === 'plus') {
+          s.count = (s.count || 0) + 1;
+        } else if (action === 'toggle') {
+          s.autoRunning = !s.autoRunning;
+        } else {
+          return;
+        }
+        s.updatedAtMs = Date.now();
+        return putState(s).then(function () {
+          return Promise.all([
+            showMini(s),
+            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+              list.forEach(function (c) {
+                c.postMessage({
+                  type: 'tasbih-mini-action',
+                  action: action === 'plus' ? 'tap' : 'autoToggle'
+                });
+              });
+            })
+          ]);
+        });
+      })
+    );
+  });
+})();
+"""
+
 
 def main() -> int:
     text = SW.read_text(encoding="utf-8")
@@ -85,11 +220,15 @@ def main() -> int:
             return 1
         text = text.replace(OLD_ONLINE_FIRST, NEW_ONLINE_FIRST)
         changed = True
+    if MINI_MARKER not in text:
+        text = text.rstrip() + "\n" + MINI_BLOCK
+        changed = True
     if changed:
         SW.write_text(text, encoding="utf-8")
-        print("patch_sw: تم ترقيع flutter_service_worker.js للعمل تحت المسار الفرعي")
+        print("patch_sw v3: تم ترقيع flutter_service_worker.js "
+              "(مسار فرعي + أوفلاين + إشعار العداد المصغر)")
     else:
-        print("patch_sw: الترقيع مطبّق بالفعل، لا تغيير")
+        print("patch_sw v3: الترقيع مطبّق بالفعل، لا تغيير")
     return 0
 
 

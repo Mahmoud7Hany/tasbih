@@ -1,0 +1,115 @@
+// منطق العداد المصغر النقي — Pure logic (بلا واجهات متصفح).
+// اختيار الوضع حسب الدعم، ودمج حالة الإشعار من IndexedDB،
+// ونص الحالة. كل الدوال هنا خالصة وقابلة للاختبار بدون ويب.
+
+/// أوضاع العداد العائم، بالترتيب المفضّل:
+/// نافذة PiP تفاعلية (سطح مكتب) ← فيديو PiP (أندرويد) ← إشعار ثابت.
+enum MiniMode { none, documentPip, videoPip, notification }
+
+/// اختيار أفضل وضع متاح حسب أعلام الدعم.
+MiniMode pickMiniMode({
+  required bool documentPip,
+  required bool videoPip,
+  required bool notification,
+}) {
+  if (documentPip) return MiniMode.documentPip;
+  if (videoPip) return MiniMode.videoPip;
+  if (notification) return MiniMode.notification;
+  return MiniMode.none;
+}
+
+/// فرق العدد الواجب تطبيقه من حالة بعيدة (IndexedDB) على العداد المحلي.
+/// الأحدث يكسب: لو الحالة البعيدة أقدم من المحلية أو بنفس وقتها، الفرق صفر.
+/// قد يكون الفرق سالباً (مثلاً لو العداد اتصفّر من الإشعار) فيُطبَّق بالنقص.
+int mergeMiniDelta({
+  required int localCount,
+  required int localUpdatedAtMs,
+  required int remoteCount,
+  required int remoteUpdatedAtMs,
+}) {
+  if (remoteUpdatedAtMs <= localUpdatedAtMs) return 0;
+  return remoteCount - localCount;
+}
+
+/// نص الحالة المعروض في الإعدادات.
+String miniStatusText({
+  required bool enabled,
+  required MiniMode activeMode,
+  required bool anySupported,
+}) {
+  if (!enabled) return 'مغلق';
+  switch (activeMode) {
+    case MiniMode.documentPip:
+      return 'مفتوح: نافذة عائمة';
+    case MiniMode.videoPip:
+      return 'مفتوح: نافذة فيديو عائمة';
+    case MiniMode.notification:
+      return 'مفتوح: إشعار ثابت';
+    case MiniMode.none:
+      return anySupported
+          ? 'اضغط زر «عداد عائم» في شاشة السبحة لفتحه'
+          : 'غير مدعوم في هذا المتصفح';
+  }
+}
+
+/// لقطة حالة تُمرَّر لطبقة المتصفح (الألوان كـ ARGB ints).
+class MiniSnapshot {
+  final int count;
+  final String countText;
+  final String dhikrText;
+  final String dhikrId;
+  final bool autoRunning;
+  final bool autoPaused;
+  final int primary;
+  final int container;
+  final int onContainer;
+  final int surface;
+  final int updatedAtMs;
+  final bool useArabicDigits;
+
+  const MiniSnapshot({
+    required this.count,
+    required this.countText,
+    required this.dhikrText,
+    required this.dhikrId,
+    required this.autoRunning,
+    required this.autoPaused,
+    required this.primary,
+    required this.container,
+    required this.onContainer,
+    required this.surface,
+    required this.updatedAtMs,
+    required this.useArabicDigits,
+  });
+
+  /// ما يُحفظ في IndexedDB (حالة الإشعار الثابت).
+  Map<String, dynamic> toIdbMap({bool active = true}) => {
+        'count': count,
+        'dhikrId': dhikrId,
+        'dhikrText': dhikrText,
+        'autoRunning': autoRunning,
+        'updatedAtMs': updatedAtMs,
+        'useArabicDigits': useArabicDigits,
+        'active': active,
+      };
+
+  /// ما يُرسَل للـ Service Worker لإظهار/تحديث الإشعار الثابت.
+  Map<String, dynamic> toSwMap() => {
+        'type': 'tasbih-mini-show',
+        'count': count,
+        'countText': countText,
+        'dhikrText': dhikrText,
+        'dhikrId': dhikrId,
+        'autoRunning': autoRunning,
+        'updatedAtMs': updatedAtMs,
+        'useArabicDigits': useArabicDigits,
+        'active': true,
+      };
+}
+
+/// حالة بعيدة مقروءة من IndexedDB.
+class MiniRemoteState {
+  final int count;
+  final int updatedAtMs;
+  const MiniRemoteState({required this.count, required this.updatedAtMs});
+}

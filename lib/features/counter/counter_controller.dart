@@ -4,19 +4,24 @@
 // عند الفتح، بما فيه تعويض الوقت الفائت (back-fill) للتلقائي.
 
 import 'dart:async';
+import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 import '../../core/errors/error_handler.dart';
 import '../../core/logic/auto_timer.dart';
 import '../../core/logic/counter_logic.dart';
+import '../../core/logic/mini_counter_logic.dart';
 import '../../core/logic/session_logic.dart';
 import '../../core/logic/timer_engine.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/arabic_numbers.dart';
 import '../../core/utils/validators.dart';
 import '../../data/models/dhikr.dart';
 import '../../data/models/session.dart';
 import '../../data/models/settings.dart';
 import '../../data/services/backup_service.dart';
+import '../../data/services/mini_counter_service.dart';
 import '../../data/services/share_service.dart';
 import '../../data/services/sound_service.dart';
 import '../../data/services/storage_service.dart';
@@ -31,6 +36,7 @@ class CounterController extends ChangeNotifier {
   final VibrationService vibration;
   final WakeLockService wakeLock;
   final ShareService share;
+  final MiniCounterService mini;
 
   CounterController({
     required this.storage,
@@ -38,6 +44,7 @@ class CounterController extends ChangeNotifier {
     required this.vibration,
     required this.wakeLock,
     required this.share,
+    required this.mini,
   });
 
   // ---------- الحالة ----------
@@ -64,6 +71,9 @@ class CounterController extends ChangeNotifier {
 
   bool storageNearlyFull = false;
   String? lastError;
+
+  /// وقت آخر مزامنة محلية للعداد المصغر (لمقارنة حداثة حالة IndexedDB).
+  int _miniLocalUpdatedAtMs = 0;
 
   Dhikr get currentDhikr =>
       dhikrs.firstWhere((d) => d.id == currentDhikrId,
@@ -123,6 +133,9 @@ class CounterController extends ChangeNotifier {
       }
       counter.setTarget(currentDhikr.target);
 
+      // دمج أي ضغطات +1 تمت من الإشعار الثابت أثناء إغلاق التطبيق.
+      await _mergeMiniRemoteState();
+
       // استئناف التلقائي + تعويض الوقت الفائت (back-fill).
       final autoRun = AutoRunState.fromJsonString(storage.loadAutoRunRaw());
       if (autoRun != null && mode == CountMode.auto) {
@@ -156,6 +169,9 @@ class CounterController extends ChangeNotifier {
 
       _sessionStartedAt ??= DateTime.now();
       loaded = true;
+      // لو كان الإشعار الثابت نشطاً قبل القفل، أعد إظهاره بصمت.
+      await mini.restoreNotification(_miniSnapshot());
+      _syncMini();
       notifyListeners();
     } catch (e, stack) {
       ErrorLog.record(e, stack);
@@ -169,6 +185,161 @@ class CounterController extends ChangeNotifier {
     sound.updateSettings(settings);
     vibration.updateSettings(settings);
     wakeLock.updateSettings(settings);
+    mini.updateSettings(settings);
+  }
+
+  // ---------- العداد المصغر ----------
+  /// لقطة الحالة الحالية للعائم (ألوان الثيم الفعّالة كـ ARGB ints).
+  MiniSnapshot _miniSnapshot() {
+    final s = settings;
+    // السطوع الفعّال: صريح من الإعدادات، أو من النظام عبر
+    // PlatformDispatcher مباشرة (بلا WidgetsBinding حتى لا ينكسر
+    // في اختبارات الوحدة التي بلا binding؛ والفشل يرجع للنهاري).
+    Brightness brightness;
+    if (s.themeMode == ThemeModeChoice.dark) {
+      brightness = Brightness.dark;
+    } else if (s.themeMode == ThemeModeChoice.light) {
+      brightness = Brightness.light;
+    } else {
+      try {
+        brightness = ui.PlatformDispatcher.instance.platformBrightness;
+      } catch (_) {
+        brightness = Brightness.light;
+      }
+    }
+    final seed = AppTheme.seedFor(s.colorTheme, brightness);
+    final scheme = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: brightness,
+    );
+    _miniLocalUpdatedAtMs = DateTime.now().millisecondsSinceEpoch;
+    return MiniSnapshot(
+      count: counter.count,
+      countText: formatCount(counter.count,
+          useArabicDigits: s.showArabicDigits),
+      dhikrText: currentDhikr.textAr,
+      dhikrId: currentDhikrId,
+      autoRunning: isAutoRunning,
+      autoPaused: isAutoPaused,
+      primary: scheme.primary.value,
+      container: scheme.primaryContainer.value,
+      onContainer: scheme.onPrimaryContainer.value,
+      surface: scheme.surface.value,
+      updatedAtMs: _miniLocalUpdatedAtMs,
+      useArabicDigits: s.showArabicDigits,
+    );
+  }
+
+  /// مزامنة فورية مع النافذة العائمة/الإشعار بعد كل تغيير حالة.
+  void _syncMini() {
+    unawaited(mini.sync(_miniSnapshot()));
+  }
+
+  /// دمج ضغطات الإشعار الثابت (IndexedDB): الأحدث يكسب، والفرق يُطبَّق
+  /// على العداد والإحصائيات اليومية مع احترام الحد.
+  Future<void> _mergeMiniRemoteState() async {
+    if (!settings.floatEnabled) return;
+    try {
+      final remote = await mini.readRemoteState();
+      if (remote == null) return;
+      final delta = mergeMiniDelta(
+        localCount: counter.count,
+        localUpdatedAtMs: _miniLocalUpdatedAtMs,
+        remoteCount: remote.count,
+        remoteUpdatedAtMs: remote.updatedAtMs,
+      );
+      if (delta == 0) return;
+      if (delta > 0) {
+        final apply = counter.isOpen
+            ? delta
+            : delta.clamp(0, counter.remaining);
+        for (var i = 0; i < apply; i++) {
+          counter.autoTick();
+        }
+        _addDaily(apply, DateTime.now());
+        if (counter.isComplete) {
+          await _handleComplete();
+        }
+      } else {
+        final apply = (-delta).clamp(0, counter.count);
+        for (var i = 0; i < apply; i++) {
+          counter.undo();
+        }
+        _addDaily(-apply, DateTime.now());
+      }
+      _miniLocalUpdatedAtMs = remote.updatedAtMs;
+      await _saveCurrent();
+    } catch (_) {}
+  }
+
+  /// تشغيل/إيقاف العداد العائم من مفتاح الإعدادات.
+  /// يرجع رسالة خطأ عربية لو فشل الفتح (وعندها يرجع المفتاح مقفولاً).
+  Future<String?> setFloatEnabled(bool value) async {
+    if (value) {
+      if (!settings.floatEnabled) {
+        settings = settings.copyWith(floatEnabled: true);
+        await _persistSettings();
+      }
+      final err = await mini.enable(_miniSnapshot());
+      if (err != null) {
+        settings = settings.copyWith(floatEnabled: false);
+        await _persistSettings();
+        notifyListeners();
+        return err;
+      }
+      notifyListeners();
+      return null;
+    } else {
+      await mini.disable();
+      settings = settings.copyWith(floatEnabled: false);
+      await _persistSettings();
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// زر «عداد عائم» في شاشة العد: فتح/إغلاق النافذة (التفضيل يبقى).
+  Future<String?> toggleMini() async {
+    if (mini.isOpen) {
+      await mini.disable();
+      notifyListeners();
+      return null;
+    }
+    return setFloatEnabled(true);
+  }
+
+  /// أفعال قادمة من العداد العائم (نافذة PiP / إشعار / Media Session).
+  Future<void> handleMiniAction(String action) async {
+    switch (action) {
+      case 'tap':
+        await tap();
+        break;
+      case 'undo':
+        await undo();
+        break;
+      case 'autoToggle':
+        if (isAutoRunning) {
+          await pauseAuto();
+        } else if (isAutoPaused) {
+          await resumeAuto();
+        } else {
+          await startAuto();
+        }
+        break;
+      case 'autoStart':
+        if (isAutoPaused) {
+          await resumeAuto();
+        } else if (!isAutoRunning) {
+          await startAuto();
+        }
+        break;
+      case 'autoPause':
+        if (isAutoRunning) await pauseAuto();
+        break;
+      default:
+        return;
+    }
+    _syncMini();
   }
 
   // ---------- الحفظ الفوري ----------
@@ -261,6 +432,7 @@ class CounterController extends ChangeNotifier {
     if (counter.isComplete) {
       await _handleComplete();
     }
+    _syncMini();
     notifyListeners();
   }
 
@@ -268,6 +440,7 @@ class CounterController extends ChangeNotifier {
     if (!counter.undo()) return;
     _addDaily(-1, DateTime.now());
     await _saveCurrent();
+    _syncMini();
     notifyListeners();
   }
 
@@ -276,6 +449,7 @@ class CounterController extends ChangeNotifier {
     if (undone == 0) return;
     _addDaily(-undone, DateTime.now());
     await _saveCurrent();
+    _syncMini();
     notifyListeners();
   }
 
@@ -289,6 +463,7 @@ class CounterController extends ChangeNotifier {
     counter.reset();
     _sessionStartedAt = DateTime.now();
     await _saveCurrent();
+    _syncMini();
     notifyListeners();
   }
 
@@ -385,11 +560,14 @@ class CounterController extends ChangeNotifier {
     _applyAutoTicks(ticks, fromCatchUp: false);
     unawaited(_saveCurrent());
     unawaited(_saveAutoRun());
+    _syncMini();
     notifyListeners();
   }
 
   /// عند الرجوع للمقدمة: عوض الوقت الفائت كله دفعة واحدة.
   Future<void> onForeground() async {
+    // أولاً: دمج أي ضغطات تمت من الإشعار الثابت أثناء الغياب.
+    await _mergeMiniRemoteState();
     final engine = _engine;
     if (engine != null && engine.isRunning) {
       final ticks = engine.catchUp(DateTime.now());
@@ -398,6 +576,7 @@ class CounterController extends ChangeNotifier {
         _applyAutoTicks(ticks, fromCatchUp: true);
         await _saveCurrent();
         await _saveAutoRun();
+        _syncMini();
         notifyListeners();
       }
     }
@@ -530,6 +709,7 @@ class CounterController extends ChangeNotifier {
     counter.setTarget(currentDhikr.target);
     _sessionStartedAt = DateTime.now();
     await _saveCurrent();
+    _syncMini();
     notifyListeners();
   }
 
@@ -600,6 +780,7 @@ class CounterController extends ChangeNotifier {
     counter.setTarget(first.count > 0 ? first.count : dhikr.target);
     _sessionStartedAt = DateTime.now();
     await _saveCurrent();
+    _syncMini();
     notifyListeners();
   }
 
@@ -615,6 +796,7 @@ class CounterController extends ChangeNotifier {
     counter.setTarget(currentDhikr.target);
     _sessionStartedAt = DateTime.now();
     await _saveCurrent();
+    _syncMini();
     notifyListeners();
   }
 
@@ -656,6 +838,7 @@ class CounterController extends ChangeNotifier {
     settings = next;
     _propagateSettings();
     await _persistSettings();
+    _syncMini();
     notifyListeners();
   }
 

@@ -11,6 +11,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/logic/mini_counter_logic.dart';
+
 class WebApis {
   static final ValueNotifier<bool> installAvailable =
       ValueNotifier<bool>(false);
@@ -21,10 +23,30 @@ class WebApis {
   /// فينفّذ التطبيق الـ back-fill فوراً.
   static void Function()? onVisibilityReturn;
 
+  /// أفعال العداد المصغر القادمة من نافذة PiP / الإشعار / Media Session:
+  /// 'tap' و'undo' و'autoToggle' و'autoStart' و'autoPause' و'close'.
+  static void Function(String action)? onMiniAction;
+
+  /// يُستدعى عند إغلاق نافذة الـ PiP من زر X فيها.
+  static void Function()? onPipClosed;
+
   static Object? _deferredPrompt;
   static Object? _wakeLockSentinel;
   static Object? _audioCtx;
   static bool _initialized = false;
+
+  // --- حالة العداد المصغر (ويب فقط) ---
+  static Object? _pipWin;
+  static Object? _pipCountEl;
+  static Object? _pipDhikrEl;
+  static Object? _pipAutoEl;
+  static html.CanvasElement? _miniCanvas;
+  static html.MediaStream? _miniStream;
+  static html.VideoElement? _miniVideo;
+  static bool _miniNotifActive = false;
+  static html.Worker? _tickerWorker;
+  static Timer? _tickerTimer;
+  static String _tickerMode = 'none';
 
   static void ensureInitialized() {
     if (_initialized) return;
@@ -49,6 +71,21 @@ class WebApis {
         onVisibilityReturn?.call();
       }
     });
+    // رسائل من الـ Service Worker (مثلاً: ضغطة +1 من الإشعار الثابت
+    // بينما التطبيق مفتوح) — تُحوَّل لأفعال عداد مصغر.
+    try {
+      html.window.navigator.serviceWorker?.addEventListener('message', (e) {
+        try {
+          final data = js_util.getProperty(e, 'data');
+          if (data != null &&
+              js_util.getProperty(data, 'type') ==
+                  'tasbih-mini-action') {
+            final action = js_util.getProperty(data, 'action');
+            if (action is String) onMiniAction?.call(action);
+          }
+        } catch (_) {}
+      });
+    } catch (_) {}
   }
 
   /// كشف وضع التثبيت: display-mode: standalone (أندرويد/سطح مكتب)
@@ -86,6 +123,74 @@ class WebApis {
       return js_util.hasProperty(html.window.navigator, 'share');
     } catch (_) {
       return false;
+    }
+  }
+
+  // ---------- دعم العداد المصغر ----------
+  /// نافذة PiP تفاعلية (سطح مكتب Chrome 116+).
+  static bool get supportsDocumentPip {
+    try {
+      return js_util.getProperty(html.window, 'documentPictureInPicture') !=
+          null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// فيديو PiP (أندرويد Chrome).
+  static bool get supportsVideoPip {
+    try {
+      return js_util.getProperty(html.document, 'pictureInPictureEnabled') ==
+          true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool get supportsMediaSession {
+    try {
+      return js_util.getProperty(html.window.navigator, 'mediaSession') !=
+          null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// الإشعارات (للاحتياطي فقط — لا تُطلب إلا عند تشغيل العداد العائم).
+  static bool get supportsNotifications {
+    try {
+      return js_util.hasProperty(html.window, 'Notification');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool get supportsAnyMini =>
+      supportsDocumentPip || supportsVideoPip || supportsNotifications;
+
+  /// 'granted' أو 'denied' أو 'default' (أو 'denied' لو غير مدعوم).
+  static String get notificationPermission {
+    try {
+      final n = js_util.getProperty(html.window, 'Notification');
+      if (n == null) return 'denied';
+      final p = js_util.getProperty(n, 'permission');
+      return p is String ? p : 'denied';
+    } catch (_) {
+      return 'denied';
+    }
+  }
+
+  /// يُستدعى فقط عندما يشغّل المستخدم العداد العائم بنفسه.
+  static Future<String> requestNotificationPermission() async {
+    try {
+      final n = js_util.getProperty(html.window, 'Notification');
+      if (n == null) return 'denied';
+      final result = js_util.callMethod(n, 'requestPermission', []);
+      if (result == null) return notificationPermission;
+      final value = await js_util.promiseToFuture(result);
+      return value is String ? value : notificationPermission;
+    } catch (_) {
+      return 'denied';
     }
   }
 
@@ -432,6 +537,469 @@ class WebApis {
     } catch (_) {
       return null;
     }
+  }
+
+  // ================= العداد المصغر (Mini counter) =================
+  // سلسلة الاحتياط: نافذة PiP تفاعلية ← فيديو PiP ← إشعار ثابت.
+  // كل دالة محاطة بـ try/catch؛ الفشل يعطّل الميزة فقط.
+
+  /// فتح نافذة PiP تفاعلية (سطح مكتب Chrome 116+).
+  /// لازم تُستدعى من ضغطة مستخدم. يرجع true لو اتفتحت.
+  static Future<bool> openDocumentPip(MiniSnapshot snap) async {
+    try {
+      if (!supportsDocumentPip) return false;
+      final dpp = js_util.getProperty(html.window, 'documentPictureInPicture');
+      if (dpp == null) return false;
+      final win = await js_util.promiseToFuture(js_util.callMethod(
+          dpp, 'requestWindow', [js_util.jsify({'width': 380, 'height': 230})]));
+      final doc = js_util.getProperty(win, 'document');
+      final body = js_util.getProperty(doc, 'body');
+      js_util.setProperty(
+          js_util.getProperty(body, 'style'),
+          'cssText',
+          'margin:0;padding:16px;font-family:"Noto Sans Arabic",sans-serif;'
+          'direction:rtl;text-align:center;background:${_css(snap.surface)};'
+          'color:${_css(snap.onContainer)};');
+      final dhikrEl = _pipEl(doc, 'div', snap.dhikrText,
+          'font-size:22px;font-weight:bold;margin-bottom:6px;');
+      js_util.callMethod(body, 'appendChild', [dhikrEl]);
+      final countEl = _pipEl(doc, 'div', snap.countText,
+          'font-size:64px;font-weight:bold;line-height:1.1;color:${_css(snap.primary)};');
+      js_util.callMethod(body, 'appendChild', [countEl]);
+      final row = _pipEl(doc, 'div', '',
+          'display:flex;gap:10px;justify-content:center;margin-top:12px;');
+      js_util.callMethod(body, 'appendChild', [row]);
+      final plusBtn = _pipEl(doc, 'button', '+١',
+          'font-size:22px;font-weight:bold;padding:10px 26px;border-radius:14px;'
+          'border:none;background:${_css(snap.primary)};color:#fff;cursor:pointer;');
+      js_util.callMethod(plusBtn, 'addEventListener', [
+        'click',
+        js_util.allowInterop((_) => onMiniAction?.call('tap')),
+      ]);
+      js_util.callMethod(row, 'appendChild', [plusBtn]);
+      final autoBtn = _pipEl(doc, 'button', _miniAutoLabel(snap),
+          'font-size:16px;padding:10px 18px;border-radius:14px;'
+          'border:2px solid ${_css(snap.primary)};'
+          'background:transparent;color:${_css(snap.primary)};cursor:pointer;');
+      js_util.callMethod(autoBtn, 'addEventListener', [
+        'click',
+        js_util.allowInterop((_) => onMiniAction?.call('autoToggle')),
+      ]);
+      js_util.callMethod(row, 'appendChild', [autoBtn]);
+      final closeBtn = _pipEl(doc, 'button', 'إغلاق',
+          'font-size:16px;padding:10px 18px;border-radius:14px;'
+          'border:none;background:transparent;'
+          'color:${_css(snap.onContainer)};cursor:pointer;');
+      js_util.callMethod(closeBtn, 'addEventListener', [
+        'click',
+        js_util.allowInterop((_) => onMiniAction?.call('close')),
+      ]);
+      js_util.callMethod(row, 'appendChild', [closeBtn]);
+      _pipWin = win;
+      _pipCountEl = countEl;
+      _pipDhikrEl = dhikrEl;
+      _pipAutoEl = autoBtn;
+      js_util.callMethod(win, 'addEventListener', [
+        'pagehide',
+        js_util.allowInterop((_) {
+          _pipWin = null;
+          _pipCountEl = null;
+          _pipDhikrEl = null;
+          _pipAutoEl = null;
+          onPipClosed?.call();
+        }),
+      ]);
+      return true;
+    } catch (_) {
+      _pipWin = null;
+      return false;
+    }
+  }
+
+  static String _miniAutoLabel(MiniSnapshot snap) =>
+      snap.autoRunning ? 'إيقاف التلقائي' : 'تشغيل التلقائي';
+
+  static Object _pipEl(Object doc, String tag, String text, String css) {
+    final el = js_util.callMethod(doc, 'createElement', [tag]);
+    js_util.setProperty(el, 'textContent', text);
+    js_util.setProperty(js_util.getProperty(el, 'style'), 'cssText', css);
+    return el;
+  }
+
+  /// فتح فيديو PiP (أندرويد أولاً): canvas يرسم العداد، وcaptureStream
+  /// يغذّي فيديو مخفياً يُعرض في نافذة PiP. لازم من ضغطة مستخدم.
+  static Future<bool> openVideoPip(MiniSnapshot snap) async {
+    try {
+      if (!supportsVideoPip) return false;
+      // تحميل الخط العربي قبل أول رسم (مهلة قصيرة؛ الفشل لا يمنع الرسم).
+      try {
+        final fonts = html.document.fonts;
+        if (fonts != null) {
+          await js_util
+              .promiseToFuture(js_util.callMethod(fonts, 'load', [
+                'bold 120px "Noto Sans Arabic", sans-serif',
+                snap.countText
+              ]))
+              .timeout(const Duration(seconds: 2));
+        }
+      } catch (_) {}
+      _miniCanvas = html.CanvasElement(width: 480, height: 270);
+      _drawMiniCanvas(snap);
+      final stream = _miniCanvas!.captureStream(1);
+      _miniStream = stream;
+      final video = html.VideoElement()
+        ..muted = true
+        ..autoplay = true;
+      video.setAttribute('playsinline', '');
+      video.style.position = 'fixed';
+      video.style.left = '-10000px';
+      video.style.top = '0';
+      video.style.width = '2px';
+      video.style.height = '2px';
+      video.style.opacity = '0';
+      video.style.pointerEvents = 'none';
+      html.document.body?.append(video);
+      video.srcObject = stream;
+      _miniVideo = video;
+      await video.play();
+      await js_util.promiseToFuture(
+          js_util.callMethod(video, 'requestPictureInPicture', []));
+      video.addEventListener('leavepictureinpicture', (_) {
+        _cleanupVideoPip();
+        onPipClosed?.call();
+      });
+      return true;
+    } catch (_) {
+      _cleanupVideoPip();
+      return false;
+    }
+  }
+
+  static void _cleanupVideoPip() {
+    try {
+      final video = _miniVideo;
+      _miniVideo = null;
+      if (video != null) {
+        try {
+          js_util.callMethod(
+              html.document, 'exitPictureInPicture', []);
+        } catch (_) {}
+        video.pause();
+        video.remove();
+      }
+      final stream = _miniStream;
+      _miniStream = null;
+      if (stream != null) {
+        for (final track in stream.getVideoTracks()) {
+          try {
+            track.stop();
+          } catch (_) {}
+        }
+      }
+      _miniCanvas = null;
+    } catch (_) {}
+  }
+
+  /// رسم العداد على الـ canvas (480×270) بألوان الثيم الحالية.
+  static void _drawMiniCanvas(MiniSnapshot snap) {
+    try {
+      final canvas = _miniCanvas;
+      if (canvas == null) return;
+      final ctx = canvas.context2D;
+      const fontFamily = '"Noto Sans Arabic", sans-serif';
+      ctx.direction = 'rtl';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = _css(snap.container);
+      ctx.fillRect(0, 0, 480, 270);
+      ctx.fillStyle = _css(snap.onContainer);
+      ctx.font = 'bold 30px $fontFamily';
+      final lines = _wrapText(ctx, snap.dhikrText, 440);
+      var y = 42.0;
+      for (final line in lines.take(2)) {
+        ctx.fillText(line, 240, y);
+        y += 38;
+      }
+      ctx.fillStyle = _css(snap.primary);
+      ctx.font = 'bold 120px $fontFamily';
+      ctx.fillText(snap.countText, 240, 165);
+      ctx.fillStyle = _cssWithAlpha(snap.onContainer, 0.75);
+      ctx.font = '24px $fontFamily';
+      ctx.fillText(
+          snap.autoRunning ? 'تلقائي يعمل' : 'يدوي — اضغط +1 من الإشعار',
+          240,
+          242);
+      // إطار جديد للفيديو فوراً (وإلا قد يبقى الإطار القديم في الـ PiP).
+      try {
+        final tracks = _miniStream?.getVideoTracks();
+        if (tracks != null && tracks.isNotEmpty) {
+          js_util.callMethod(tracks.first, 'requestFrame', []);
+        }
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  /// تحديث الرقم في الوضع النشط (نافذة PiP / فيديو PiP / إشعار ثابت).
+  static Future<void> updateMiniCounter(MiniSnapshot snap) async {
+    try {
+      _updateMediaSessionMetadata(snap);
+      if (_pipWin != null) {
+        final countEl = _pipCountEl;
+        if (countEl != null) {
+          js_util.setProperty(countEl, 'textContent', snap.countText);
+        }
+        final dhikrEl = _pipDhikrEl;
+        if (dhikrEl != null) {
+          js_util.setProperty(dhikrEl, 'textContent', snap.dhikrText);
+        }
+        final autoEl = _pipAutoEl;
+        if (autoEl != null) {
+          js_util.setProperty(autoEl, 'textContent', _miniAutoLabel(snap));
+        }
+        return;
+      }
+      if (_miniVideo != null) {
+        _drawMiniCanvas(snap);
+        return;
+      }
+      if (_miniNotifActive) {
+        await writeMiniStateToIdb(snap.toIdbMap());
+        await sendMiniToSw(snap.toSwMap());
+      }
+    } catch (_) {}
+  }
+
+  /// إغلاق أي وضع عائم نشط.
+  static Future<void> closeMiniCounter() async {
+    try {
+      final win = _pipWin;
+      _pipWin = null;
+      _pipCountEl = null;
+      _pipDhikrEl = null;
+      _pipAutoEl = null;
+      if (win != null) {
+        try {
+          js_util.callMethod(win, 'close', []);
+        } catch (_) {}
+      }
+      if (_miniVideo != null) _cleanupVideoPip();
+      if (_miniNotifActive) {
+        _miniNotifActive = false;
+        await sendMiniToSw({'type': 'tasbih-mini-hide'});
+      }
+    } catch (_) {}
+  }
+
+  /// فتح الإشعار الثابت (الاحتياطي): حفظ الحالة في IndexedDB + رسالة للـ SW.
+  static Future<bool> openNotificationMini(MiniSnapshot snap) async {
+    try {
+      await writeMiniStateToIdb(snap.toIdbMap());
+      final ok = await sendMiniToSw(snap.toSwMap());
+      if (!ok) return false;
+      _miniNotifActive = true;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---------- Media Session ----------
+  /// metadata + أزرار: السابق ← تراجع (-1)، التالي ← +1،
+  /// تشغيل ← استئناف/بدء التلقائي، إيقاف ← إيقاف التلقائي.
+  static void setupMediaSession(MiniSnapshot snap) {
+    try {
+      if (!supportsMediaSession) return;
+      _updateMediaSessionMetadata(snap);
+      final ms = js_util.getProperty(html.window.navigator, 'mediaSession');
+      js_util.callMethod(ms, 'setActionHandler', [
+        'previoustrack',
+        js_util.allowInterop((_) => onMiniAction?.call('undo')),
+      ]);
+      js_util.callMethod(ms, 'setActionHandler', [
+        'nexttrack',
+        js_util.allowInterop((_) => onMiniAction?.call('tap')),
+      ]);
+      js_util.callMethod(ms, 'setActionHandler', [
+        'play',
+        js_util.allowInterop((_) => onMiniAction?.call('autoStart')),
+      ]);
+      js_util.callMethod(ms, 'setActionHandler', [
+        'pause',
+        js_util.allowInterop((_) => onMiniAction?.call('autoPause')),
+      ]);
+    } catch (_) {}
+  }
+
+  static void _updateMediaSessionMetadata(MiniSnapshot snap) {
+    try {
+      final ms = js_util.getProperty(html.window.navigator, 'mediaSession');
+      if (ms == null) return;
+      final ctor = js_util.getProperty(html.window, 'MediaMetadata');
+      if (ctor == null) return;
+      final meta = js_util.callConstructor(ctor, [
+        js_util.jsify({
+          'title': snap.dhikrText,
+          'artist': 'سبحة إلكترونية ذكية',
+          'album': 'سبحة إلكترونية ذكية',
+        }),
+      ]);
+      js_util.setProperty(ms, 'metadata', meta);
+    } catch (_) {}
+  }
+
+  // ---------- IndexedDB: حالة الإشعار الثابت ----------
+  // القاعدة 'tasbih-mini'، المخزن 'state'، السجل 'current' (نص JSON
+  // لتفادي أي مشاكل تحويل بين Dart وJS). الوصول كله عبر js_util
+  // (لا `dart:indexed_db` — غير متاح كـ import في هذا الإصدار).
+
+  static Future<Object?> _idbRequest(Object request) {
+    final completer = Completer<Object?>();
+    js_util.setProperty(
+        request,
+        'onsuccess',
+        js_util.allowInterop((Object? e) {
+          Object? result;
+          try {
+            if (e != null) {
+              final target = js_util.getProperty(e, 'target');
+              if (target != null) {
+                result = js_util.getProperty(target, 'result');
+              }
+            }
+          } catch (_) {}
+          if (!completer.isCompleted) completer.complete(result);
+        }));
+    js_util.setProperty(request, 'onerror',
+        js_util.allowInterop((Object? _) {
+      if (!completer.isCompleted) {
+        completer.completeError(StateError('IndexedDB request failed'));
+      }
+    }));
+    return completer.future;
+  }
+
+  static Future<Object> _openMiniDb() async {
+    final factory = js_util.getProperty(html.window, 'indexedDB');
+    if (factory == null) throw StateError('IndexedDB غير متاح');
+    final request = js_util.callMethod(factory, 'open', ['tasbih-mini', 1]);
+    js_util.setProperty(
+        request,
+        'onupgradeneeded',
+        js_util.allowInterop((Object? e) {
+          try {
+            if (e == null) return;
+            final target = js_util.getProperty(e, 'target');
+            if (target == null) return;
+            final db = js_util.getProperty(target, 'result');
+            final stores = js_util.getProperty(db, 'objectStoreNames');
+            final has = js_util.callMethod(stores, 'contains', ['state']);
+            if (has != true) {
+              js_util.callMethod(db, 'createObjectStore', ['state']);
+            }
+          } catch (_) {}
+        }));
+    final db = await _idbRequest(request);
+    if (db == null) throw StateError('IndexedDB open failed');
+    return db;
+  }
+
+  static Future<void> writeMiniStateToIdb(Map<String, dynamic> state) async {
+    try {
+      final db = await _openMiniDb();
+      final tx =
+          js_util.callMethod(db, 'transaction', ['state', 'readwrite']);
+      final store = js_util.callMethod(tx, 'objectStore', ['state']);
+      final req = js_util.callMethod(
+          store, 'put', [jsonEncode(state), 'current']);
+      await _idbRequest(req);
+      final done = Completer<void>();
+      js_util.setProperty(
+          tx, 'oncomplete', js_util.allowInterop((Object? _) {
+        if (!done.isCompleted) done.complete();
+      }));
+      js_util.setProperty(tx, 'onerror', js_util.allowInterop((Object? _) {
+        if (!done.isCompleted) done.complete();
+      }));
+      await done.future
+          .timeout(const Duration(seconds: 2), onTimeout: () {});
+      js_util.callMethod(db, 'close', []);
+    } catch (_) {}
+  }
+
+  static Future<Map<String, dynamic>?> readMiniStateFromIdb() async {
+    try {
+      final db = await _openMiniDb();
+      final tx = js_util.callMethod(db, 'transaction', ['state', 'readonly']);
+      final store = js_util.callMethod(tx, 'objectStore', ['state']);
+      final req = js_util.callMethod(store, 'get', ['current']);
+      final value = await _idbRequest(req);
+      js_util.callMethod(db, 'close', []);
+      if (value is String && value.isNotEmpty) {
+        final decoded = jsonDecode(value);
+        if (decoded is Map<String, dynamic>) return decoded;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// إرسال رسالة للـ Service Worker (controller أو active). يرجع false
+  /// لو مفيش SW متاح.
+  static Future<bool> sendMiniToSw(Map<String, dynamic> message) async {
+    try {
+      final container = html.window.navigator.serviceWorker;
+      if (container == null) return false;
+      html.ServiceWorker? target = container.controller;
+      target ??= (await container.ready).active;
+      if (target == null) return false;
+      target.postMessage(js_util.jsify(message));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---------- Ticker: Worker أولاً، وsetInterval احتياطياً ----------
+  // لا نعتمد على requestAnimationFrame (يتوقف في الخلفية).
+  // التحديثات الأساسية فورية عند كل تغيير حالة؛ الـ ticker أمان إضافي
+  // لإعادة رسم الـ canvas في الخلفية.
+  static String get tickerMode => _tickerMode;
+
+  static void startMiniTicker(void Function() onTick) {
+    stopMiniTicker();
+    try {
+      const js = "setInterval(function(){postMessage('tick');},500);";
+      final blob = html.Blob([js], 'text/javascript');
+      final url = html.Url.createObjectUrlFromBlob(blob);
+      final worker = html.Worker(url);
+      worker.onMessage.listen((_) => onTick());
+      worker.onError.listen((_) {
+        // فشل الـ Worker بعد إنشائه: التحويل لـ Timer.
+        if (_tickerWorker == worker) {
+          _tickerWorker = null;
+          _tickerTimer =
+              Timer.periodic(const Duration(milliseconds: 500), (_) {
+            onTick();
+          });
+          _tickerMode = 'timer';
+        }
+      });
+      _tickerWorker = worker;
+      _tickerMode = 'worker';
+    } catch (_) {
+      _tickerTimer =
+          Timer.periodic(const Duration(milliseconds: 500), (_) => onTick());
+      _tickerMode = 'timer';
+    }
+  }
+
+  static void stopMiniTicker() {
+    _tickerWorker?.terminate();
+    _tickerWorker = null;
+    _tickerTimer?.cancel();
+    _tickerTimer = null;
+    _tickerMode = 'none';
   }
 
   static void reloadApp() {
