@@ -285,6 +285,9 @@ class SettingsScreen extends StatelessWidget {
                     onChanged: (v) => controller.updateSettings(
                         s.copyWith(wakeLockEnabled: v)),
                   ),
+                  // بطاقة صلاحيات أندرويد — تظهر في التطبيق المثبت (APK) فقط.
+                  if (controller.mini.androidMode)
+                    _AndroidPermissionsCard(controller: controller),
                   const Text(
                     'ملاحظة صادقة: على أندرويد يظهر العداد في نافذة عائمة فوق التطبيقات، ولو متصفحك لا يدعمها يظهر إشعار ثابت بدلاً منها. إذن الإشعارات يُطلب فقط لما تشغّل العداد العائم، ولا توجد أي تذكيرات مجدولة.',
                     style: TextStyle(fontSize: 13, height: 1.6),
@@ -640,5 +643,127 @@ class SettingsScreen extends StatelessWidget {
             content: Text('تم مسح كل البيانات، وتم تحميل نسخة احتياطية قبل المسح')),
       );
     }
+  }
+}
+
+/// بطاقة صلاحيات أندرويد — تظهر في التطبيق المثبت (APK) فقط.
+/// ثلاث صلاحيات مستقلة: العرض فوق التطبيقات (لازمة للنافذة العائمة)،
+/// الإشعارات (أندرويد 13+، للإشعار الثابت)، وإعفاء تحسين البطارية
+/// (حتى تستمر الخدمة الأمامية في الخلفية). عند الرفض تتعطل الميزة
+/// المرتبطة بهدوء ويبقى التطبيق شغالاً — البطاقة تعرض الحالة بوضوح
+/// وتسمح بإعادة الطلب في أي وقت.
+class _AndroidPermissionsCard extends StatefulWidget {
+  final CounterController controller;
+  const _AndroidPermissionsCard({required this.controller});
+
+  @override
+  State<_AndroidPermissionsCard> createState() =>
+      _AndroidPermissionsCardState();
+}
+
+class _AndroidPermissionsCardState extends State<_AndroidPermissionsCard> {
+  bool? _overlayGranted;
+  bool? _notifGranted;
+  bool? _batteryIgnored;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final android = widget.controller.mini.android;
+    final overlay = await android.checkOverlayPermission();
+    final notif = await android.checkNotificationPermission();
+    final battery = await android.checkBatteryOptimizationIgnored();
+    if (!mounted) return;
+    setState(() {
+      _overlayGranted = overlay;
+      _notifGranted = notif;
+      _batteryIgnored = battery;
+    });
+  }
+
+  Future<void> _run(Future<bool> Function() action) async {
+    await action();
+    await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final android = widget.controller.mini.android;
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(
+                'صلاحيات أندرويد',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            ),
+            _row(
+              title: 'العرض فوق التطبيقات',
+              status: _overlayGranted == null
+                  ? 'جارٍ الفحص…'
+                  : _overlayGranted!
+                      ? 'ممنوح — النافذة العائمة تظهر فوق التطبيقات'
+                      : 'غير ممنوح — النافذة العائمة لن تظهر',
+              granted: _overlayGranted == true,
+              actionLabel: 'فتح الإعدادات',
+              onAction: () => _run(android.requestOverlayPermission),
+            ),
+            _row(
+              title: 'الإشعارات',
+              status: _notifGranted == null
+                  ? 'جارٍ الفحص…'
+                  : _notifGranted!
+                      ? 'ممنوح — الإشعار الثابت يظهر في شريط الإشعارات'
+                      : 'غير ممنوح — الإشعار الثابت قد لا يظهر',
+              granted: _notifGranted == true,
+              actionLabel: 'طلب الإذن',
+              onAction: () => _run(android.requestNotificationPermission),
+            ),
+            _row(
+              title: 'تجاهل تحسين البطارية',
+              status: _batteryIgnored == null
+                  ? 'جارٍ الفحص…'
+                  : _batteryIgnored!
+                      ? 'مُعفى — الخدمة تستمر في الخلفية'
+                      : 'غير مُعفى — النظام قد يوقف الخدمة لتوفير البطارية',
+              granted: _batteryIgnored == true,
+              actionLabel: 'فتح الإعدادات',
+              onAction: () => _run(android.openBatteryOptimizationSettings),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row({
+    required String title,
+    required String status,
+    required bool granted,
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) {
+    return ListTile(
+      leading: Icon(
+        granted ? Icons.check_circle : Icons.warning_amber,
+        color: granted ? Colors.green : Colors.orange,
+      ),
+      title: Text(title),
+      subtitle: Text(status),
+      trailing: TextButton(
+        onPressed: onAction,
+        child: IgnorePointer(child: Text(actionLabel)),
+      ),
+    );
   }
 }

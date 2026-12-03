@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../core/errors/error_handler.dart';
+import '../../core/logic/auto_tick_applier.dart';
 import '../../core/logic/auto_timer.dart';
 import '../../core/logic/counter_logic.dart';
 import '../../core/logic/mini_counter_logic.dart';
@@ -20,6 +21,7 @@ import '../../core/utils/validators.dart';
 import '../../data/models/dhikr.dart';
 import '../../data/models/session.dart';
 import '../../data/models/settings.dart';
+import '../../data/services/android_counter_service.dart';
 import '../../data/services/backup_service.dart';
 import '../../data/services/mini_counter_service.dart';
 import '../../data/services/share_service.dart';
@@ -106,30 +108,7 @@ class CounterController extends ChangeNotifier {
             ? CountMode.auto
             : CountMode.manual;
         sessionActive = current['sessionActive'] == true;
-        if (sessionActive && current['sessionItems'] is List) {
-          final items = (current['sessionItems'] as List)
-              .whereType<Map<String, dynamic>>()
-              .map(SessionItem.fromJson)
-              .toList();
-          final idx = current['sessionIndex'] is int
-              ? current['sessionIndex'] as int
-              : 0;
-          if (items.isNotEmpty) {
-            sessionLogic = SessionLogic(items);
-            for (var i = 0; i < idx && i < items.length; i++) {
-              sessionLogic!.skip(DateTime.now());
-            }
-            // إعادة بناء عدّ العنصر الحالي من العدد المحفوظ.
-            final savedItemCount = current['count'];
-            if (savedItemCount is int) {
-              for (var i = 0; i < savedItemCount; i++) {
-                sessionLogic!.recordTap(DateTime.now());
-              }
-            }
-          } else {
-            sessionActive = false;
-          }
-        }
+        _rebuildSessionFromCurrent(current);
       }
       counter.setTarget(currentDhikr.target);
 
@@ -137,30 +116,11 @@ class CounterController extends ChangeNotifier {
       await _mergeMiniRemoteState();
 
       // استئناف التلقائي + تعويض الوقت الفائت (back-fill).
-      final autoRun = AutoRunState.fromJsonString(storage.loadAutoRunRaw());
-      if (autoRun != null && mode == CountMode.auto) {
-        final now = DateTime.now();
-        final missed = computeMissedTicks(
-          lastTickAt: autoRun.lastTickAt,
-          now: now,
-          intervalMs: autoRun.intervalMs,
-        );
-        if (missed > 0) {
-          _applyAutoTicks(missed, fromCatchUp: true);
-          caughtUpCount = missed;
-        }
-        // استئناف التلقائي على نفس الوضع والفاصل — إلا لو اكتمل الهدف
-        // أو انتهت الجلسة أثناء التعويض، فلا نعيد تشغيل محرك على عدّاد مكتمل.
-        final finishedDuringCatchUp = counter.isComplete ||
-            (autoRun.sessionMode && !sessionActive);
-        if (!finishedDuringCatchUp) {
-          _startEngine(
-              Duration(milliseconds: autoRun.intervalMs), now,
-              persist: true);
-        } else {
-          await storage.clearAutoRun();
-        }
-      } else if (counter.count > 0) {
+      final autoRunExisted =
+          AutoRunState.fromJsonString(storage.loadAutoRunRaw()) != null &&
+              mode == CountMode.auto;
+      await _restoreAutoRun();
+      if (!autoRunExisted && counter.count > 0) {
         // جلسة يدوية غير مكتملة: نسأل المستخدم يكمل ولا يبدأ من جديد.
         pendingResume = true;
         resumeSummary =
@@ -186,6 +146,79 @@ class CounterController extends ChangeNotifier {
     vibration.updateSettings(settings);
     wakeLock.updateSettings(settings);
     mini.updateSettings(settings);
+  }
+
+  /// إعادة بناء الجلسة المتسلسلة من الحالة المحفوظة (load وعند الدمج).
+  void _rebuildSessionFromCurrent(Map<String, dynamic> current) {
+    if (!sessionActive) {
+      sessionLogic = null;
+      return;
+    }
+    if (current['sessionItems'] is! List) return;
+    final items = (current['sessionItems'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map(SessionItem.fromJson)
+        .toList();
+    final idx = current['sessionIndex'] is int
+        ? current['sessionIndex'] as int
+        : 0;
+    if (items.isEmpty) {
+      sessionActive = false;
+      sessionLogic = null;
+      return;
+    }
+    sessionLogic = SessionLogic(items);
+    for (var i = 0; i < idx && i < items.length; i++) {
+      sessionLogic!.skip(DateTime.now());
+    }
+    // إعادة بناء عدّ العنصر الحالي من العدد المحفوظ.
+    final savedItemCount = current['count'];
+    if (savedItemCount is int) {
+      for (var i = 0; i < savedItemCount; i++) {
+        sessionLogic!.recordTap(DateTime.now());
+      }
+    }
+  }
+
+  /// استئناف التلقائي من الحالة المحفوظة + تعويض الوقت الفائت.
+  /// يرجع true لو استؤنف المحرك (ولم يكتمل الهدف أثناء التعويض).
+  Future<bool> _restoreAutoRun() async {
+    final autoRun = AutoRunState.fromJsonString(storage.loadAutoRunRaw());
+    if (autoRun == null || mode != CountMode.auto) return false;
+    final now = DateTime.now();
+    final missed = computeMissedTicks(
+      lastTickAt: autoRun.lastTickAt,
+      now: now,
+      intervalMs: autoRun.intervalMs,
+    );
+    if (missed > 0) {
+      _applyAutoTicks(missed, fromCatchUp: true);
+      caughtUpCount = missed;
+    }
+    // استئناف التلقائي على نفس الوضع والفاصل — إلا لو اكتمل الهدف
+    // أو انتهت الجلسة أثناء التعويض، فلا نعيد تشغيل محرك على عدّاد مكتمل.
+    final finishedDuringCatchUp =
+        counter.isComplete || (autoRun.sessionMode && !sessionActive);
+    if (!finishedDuringCatchUp) {
+      _startEngine(Duration(milliseconds: autoRun.intervalMs), now,
+          persist: true);
+      return true;
+    }
+    await storage.clearAutoRun();
+    return false;
+  }
+
+  /// إيقاف المحرك المحلي مع الاحتفاظ بحالة التشغيل المحفوظة
+  /// (لتكملها الخدمة الأمامية في أندرويد) — بلا مسح autoRun.
+  Future<void> suspendLocalAuto() async {
+    final engine = _engine;
+    if (engine == null) return;
+    await _saveAutoRun(); // المحرك شغال: تُحفظ الحالة قبل إيقافه.
+    _autoTimer?.cancel();
+    _autoTimer = null;
+    engine.stop();
+    _engine = null;
+    await wakeLock.release();
   }
 
   // ---------- العداد المصغر ----------
@@ -324,9 +357,6 @@ class CounterController extends ChangeNotifier {
     switch (action) {
       case 'tap':
         await tap();
-        break;
-      case 'undo':
-        await undo();
         break;
       case 'autoToggle':
         if (isAutoRunning) {
@@ -581,10 +611,54 @@ class CounterController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// عند الذهاب للخلفية (أندرويد): أوقف المحرك المحلي من غير مسح
+  /// حالة التشغيل، وسلّم العد للخدمة الأمامية لتكمله.
+  Future<void> onBackground() async {
+    if (!isAndroidApp) return;
+    if (!mini.android.isRunning) return;
+    if (_engine != null) {
+      await suspendLocalAuto();
+    }
+    await mini.android.takeOverAuto();
+  }
+
+  /// دمج ما غيّرته الخدمة الأمامية في التخزين أثناء الخلفية
+  /// (أندرويد): العدد والذكر والوضع والإحصائيات وسجل الجلسات.
+  Future<void> _mergeAndroidServiceState() async {
+    final current = storage.loadCurrent();
+    if (current != null) {
+      final id = '${current['dhikrId'] ?? ''}';
+      if (id.isNotEmpty && dhikrs.any((d) => d.id == id)) {
+        currentDhikrId = id;
+      }
+      final savedCount = current['count'];
+      if (savedCount is int) counter.setCount(savedCount);
+      counter.setTarget(currentDhikr.target);
+      mode = current['mode'] == 'auto'
+          ? CountMode.auto
+          : CountMode.manual;
+      sessionActive = current['sessionActive'] == true;
+      _rebuildSessionFromCurrent(current);
+    }
+    daily = storage.loadDaily();
+    sessions = storage.loadSessions();
+    storageNearlyFull = storage.isNearlyFull;
+  }
+
   /// عند الرجوع للمقدمة: عوض الوقت الفائت كله دفعة واحدة.
   Future<void> onForeground() async {
     // أولاً: دمج أي ضغطات تمت من الإشعار الثابت أثناء الغياب.
     await _mergeMiniRemoteState();
+    if (isAndroidApp && mini.android.isRunning) {
+      // الخدمة كانت تملك العد: أوقف محركها أولاً، ثم اعتمد ما حفظته
+      // واستأنف محلياً من الحالة المحفوظة.
+      await mini.android.releaseAuto();
+      await _mergeAndroidServiceState();
+      await _restoreAutoRun();
+      _syncMini();
+      notifyListeners();
+      return;
+    }
     final engine = _engine;
     if (engine != null && engine.isRunning) {
       final ticks = engine.catchUp(DateTime.now());
@@ -600,60 +674,42 @@ class CounterController extends ChangeNotifier {
   }
 
   /// تطبيق عدد من التكات مع احترام الحد والجلسة المتسلسلة.
+  /// (المنطق في applyAutoTicks المشترك مع مهمة الخلفية في أندرويد.)
   void _applyAutoTicks(int ticks, {required bool fromCatchUp}) {
-    var remainingTicks = ticks;
-    var guard = 0;
-    while (remainingTicks > 0 && guard < 10000) {
-      guard++;
-      _checkTimeBasedSession();
-      if (sessionActive && sessionLogic != null && !sessionLogic!.isFinished) {
-        final item = sessionLogic!.currentItem;
-        if (item == null) break;
-        final itemRemaining = item.count > 0
-            ? (item.count - sessionLogic!.currentCount)
-            : remainingTicks;
-        final apply = itemRemaining <= 0
-            ? remainingTicks
-            : remainingTicks.clamp(0, itemRemaining);
-        for (var i = 0; i < apply; i++) {
-          counter.autoTick();
-          sessionLogic!.recordTap(DateTime.now());
-        }
-        _addDaily(apply, DateTime.now());
-        remainingTicks -= apply;
-        if (item.count > 0 && sessionLogic!.currentCount >= item.count) {
-          // recordTap يقدّم تلقائياً عند الاكتمال؛ نسجل الجلسة وننتقل.
-          _recordSession(
-              item.count, _sessionStartedAt ?? DateTime.now(), DateTime.now());
-          _advanceSessionOrFinish();
-          if (sessionLogic!.isFinished) {
-            remainingTicks = 0;
-            break;
-          }
-        }
-        if (counter.isComplete) break;
-      } else {
-        // ذكر واحد.
-        final apply = counter.isOpen
-            ? remainingTicks
-            : remainingTicks.clamp(0, counter.remaining);
-        for (var i = 0; i < apply; i++) {
-          counter.autoTick();
-        }
-        _addDaily(apply, DateTime.now());
-        remainingTicks -= apply;
-        if (counter.isComplete) {
-          unawaited(_handleComplete());
-          remainingTicks = 0;
-          break;
-        }
-        if (apply == 0) {
-          break;
-        }
-      }
+    final outcome = applyAutoTicks(
+      counter: counter,
+      session: sessionActive ? sessionLogic : null,
+      ticks: ticks,
+      now: DateTime.now(),
+      currentDhikrId: currentDhikrId,
+      onRecordSession: (count, dhikrId) {
+        _recordSession(count, _sessionStartedAt ?? DateTime.now(),
+            DateTime.now());
+      },
+    );
+    _addDaily(outcome.applied, DateTime.now());
+    if (outcome.sessionAdvanced && outcome.nextDhikrId != null) {
+      // انتقلنا للذكر التالي في الجلسة.
+      final next = dhikrs.firstWhere((d) => d.id == outcome.nextDhikrId,
+          orElse: () => currentDhikr);
+      currentDhikrId = next.id;
+      counter.setTarget(outcome.nextItemCount > 0
+          ? outcome.nextItemCount
+          : next.target);
+      _sessionStartedAt = DateTime.now();
     }
-    if (fromCatchUp && ticks > 0) {
-      // رسالة التعويض تُعرض من الواجهة عبر caughtUpCount.
+    if (outcome.sessionFinished) {
+      sessionActive = false;
+      sessionLogic = null;
+      unawaited(stopAutoKeepCount());
+      _sessionStartedAt = DateTime.now();
+    }
+    if (outcome.singleCompleted) {
+      // اكتمل ذكر واحد: أوقف التلقائي واحتفل
+      // (التسجيل تم في onRecordSession أعلاه).
+      unawaited(stopAutoKeepCount());
+      unawaited(sound.playComplete());
+      unawaited(vibration.vibrateComplete());
     }
   }
 

@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -21,6 +22,7 @@ import 'data/services/web_apis.dart';
 import 'features/counter/counter_controller.dart';
 import 'features/counter/counter_screen.dart';
 import 'features/counter/mini_bubble.dart';
+import 'features/counter/overlay_window.dart';
 import 'features/settings/onboarding_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/stats/stats_screen.dart';
@@ -53,6 +55,12 @@ Future<void> main() async {
   final wakeLock = WakeLockService(initialSettings);
   const share = ShareService();
   final mini = MiniCounterService();
+  // على أندرويد الأصلي فقط: العداد العائم خدمة أمامية + overlay
+  // (لا PiP). على الويب يبقى مسار PiP/الإشعار كما هو.
+  if (!kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android) {
+    mini.androidMode = true;
+  }
 
   final controller = CounterController(
     storage: storage,
@@ -67,6 +75,8 @@ Future<void> main() async {
   // إغلاق النافذة من الخارج (زر X / سحب الإشعار): المفتاح يرجع مقفولاً.
   mini.onExternalClose =
       () => unawaited(controller.handleMiniExternalClose());
+  // تهيئة الخدمة الأمامية (أندرويد فقط؛ على الويب ترجع فوراً).
+  await mini.android.init();
   await controller.load();
 
   // الرجوع من الخلفية (visibilitychange) -> back-fill فوراً.
@@ -75,6 +85,14 @@ Future<void> main() async {
   };
 
   await runAppGuarded(MyApp(controller: controller));
+}
+
+/// نقطة دخول النافذة العائمة (محرك Flutter منفصل).
+/// تبحث عنها إضافة flutter_overlay_window بالاسم «overlayMain».
+@pragma('vm:entry-point')
+void overlayMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const OverlayWindowApp());
 }
 
 class MyApp extends StatelessWidget {
@@ -166,9 +184,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // الرجوع للمقدمة: back-fill فوراً من ساعة الحائط.
+    final controller = context.read<CounterController>();
     if (state == AppLifecycleState.resumed) {
-      context.read<CounterController>().onForeground();
+      // الرجوع للمقدمة: back-fill فوراً من ساعة الحائط.
+      controller.onForeground();
+    } else if (state == AppLifecycleState.paused) {
+      // الذهاب للخلفية (أندرويد): سلّم العد للخدمة الأمامية.
+      controller.onBackground();
     }
   }
 

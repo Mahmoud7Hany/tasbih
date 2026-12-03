@@ -4,7 +4,8 @@
 
 /// أوضاع العداد العائم، بالترتيب المفضّل:
 /// نافذة PiP تفاعلية (سطح مكتب) ← فيديو PiP (أندرويد) ← إشعار ثابت.
-enum MiniMode { none, documentPip, videoPip, notification }
+/// على أندرويد الأصلي (APK): نافذة overlay حقيقية + خدمة أمامية.
+enum MiniMode { none, documentPip, videoPip, notification, androidOverlay }
 
 /// حجم النافذة العائمة (اختيار المستخدم في الإعدادات).
 enum MiniPipSize { small, medium, large }
@@ -33,6 +34,30 @@ enum MiniPipSize { small, medium, large }
     case MiniPipSize.large:
       return (width: 560, height: 440);
   }
+}
+
+/// أبعاد نافذة الـ overlay في الـ APK (بالـ dp المنطقية؛ تُحوَّل
+/// لبكسلات عند الفتح حسب كثافة الشاشة لأن الإضافة تأخذ بكسلات).
+/// صغير 240×170، متوسط 300×210، كبير 360×250 (الأكبر افتراضياً).
+({int width, int height}) overlaySizeDp(MiniPipSize size) {
+  switch (size) {
+    case MiniPipSize.small:
+      return (width: 240, height: 170);
+    case MiniPipSize.medium:
+      return (width: 300, height: 210);
+    case MiniPipSize.large:
+      return (width: 360, height: 250);
+  }
+}
+
+/// تحويل أبعاد الـ dp لبكسلات حسب كثافة الشاشة.
+({int width, int height}) overlaySizePx(MiniPipSize size, double density) {
+  final dp = overlaySizeDp(size);
+  final d = density <= 0 ? 1.0 : density;
+  return (
+    width: (dp.width * d).round(),
+    height: (dp.height * d).round(),
+  );
 }
 
 /// اختيار أفضل وضع متاح حسب أعلام الدعم.
@@ -74,6 +99,8 @@ String miniStatusText({
       return 'مفتوح: نافذة فيديو عائمة';
     case MiniMode.notification:
       return 'مفتوح: إشعار ثابت';
+    case MiniMode.androidOverlay:
+      return 'مفتوح: نافذة عائمة فوق التطبيقات';
     case MiniMode.none:
       return anySupported
           ? 'اضغط زر «عداد عائم» في شاشة السبحة لفتحه'

@@ -24,7 +24,8 @@ class WebApis {
   static void Function()? onVisibilityReturn;
 
   /// أفعال العداد المصغر القادمة من نافذة PiP / الإشعار / Media Session:
-  /// 'tap' و'undo' و'autoToggle' و'autoStart' و'autoPause' و'close'.
+  /// 'tap' و'autoToggle' و'autoStart' و'autoPause' و'close'.
+  /// (لا 'undo': مفيش -1 في أي مكان خارج التطبيق.)
   static void Function(String action)? onMiniAction;
 
   /// يُستدعى عند إغلاق نافذة الـ PiP من زر X فيها.
@@ -785,11 +786,11 @@ class WebApis {
         ctx.font = 'bold ${goalPx}px $latinFont';
         ctx.fillText('$countStr / ${snap.goal}', w / 2, h * 0.86);
       }
-      // سطر تلميح سفلي: التالي +1، السابق -1.
+      // سطر تلميح سفلي: التالي +1 فقط (مفيش -1 في أي مكان).
       ctx.fillStyle = _cssWithAlpha(snap.onContainer, 0.65);
       final hintPx = (h * 0.04).round();
       ctx.font = 'bold ${hintPx}px $arabicFont';
-      ctx.fillText('التالي +1  •  السابق -1', w / 2, hasGoal ? h * 0.94 : h * 0.90);
+      ctx.fillText('التالي +1', w / 2, hasGoal ? h * 0.94 : h * 0.90);
       // إطار جديد للفيديو فوراً (وإلا قد يبقى الإطار القديم في الـ PiP).
       try {
         final tracks = _miniStream?.getVideoTracks();
@@ -881,17 +882,14 @@ class WebApis {
   }
 
   // ---------- Media Session ----------
-  /// metadata + أزرار: السابق ← تراجع (-1)، التالي ← +1،
-  /// تشغيل ← استئناف/بدء التلقائي، إيقاف ← إيقاف التلقائي.
+  /// metadata + أزرار: التالي ← +1، تشغيل ← استئناف/بدء التلقائي،
+  /// إيقاف ← إيقاف التلقائي. (لا زر «السابق»: مفيش -1 في أي مكان
+  /// خارج التطبيق — الـ handler بتاع previoustrack متشال خالص.)
   static void setupMediaSession(MiniSnapshot snap) {
     try {
       if (!supportsMediaSession) return;
       _updateMediaSessionMetadata(snap);
       final ms = js_util.getProperty(html.window.navigator, 'mediaSession');
-      js_util.callMethod(ms, 'setActionHandler', [
-        'previoustrack',
-        js_util.allowInterop((_) => onMiniAction?.call('undo')),
-      ]);
       js_util.callMethod(ms, 'setActionHandler', [
         'nexttrack',
         js_util.allowInterop((_) => onMiniAction?.call('tap')),
