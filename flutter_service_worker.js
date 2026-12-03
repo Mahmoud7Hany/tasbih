@@ -14,10 +14,10 @@ const RESOURCES = {"canvaskit/skwasm.worker.js": "89990e8c92bcb123999aa81f7e203b
 "canvaskit/canvaskit.js.symbols": "48c83a2ce573d9692e8d970e288d75f7",
 "canvaskit/skwasm.js": "694fda5704053957c2594de355805228",
 "flutter.js": "f393d3c16b631f36852323de8e583132",
-"flutter_bootstrap.js": "6793b467c4638414a0de1dd5ef6856d0",
+"flutter_bootstrap.js": "227fdd9c85d56d571a5298e47cd18a69",
 "index.html": "81f68acd91fc3f2c59204062eaacdc70",
 "/": "81f68acd91fc3f2c59204062eaacdc70",
-"main.dart.js": "7e40cd3ed119d54193c830bd5a49802f",
+"main.dart.js": "d516d277feaa963e0102604228d040cc",
 "version.json": "f6f2872eef5f0e85ab0cd1159df6c9d6",
 "assets/assets/fonts/NotoNaskhArabic-Regular.ttf": "ad3d01148a936df63dd38195d7963694",
 "assets/assets/fonts/NotoNaskhArabic-Bold.ttf": "62b087766826127c8931bfaa2c1ea70d",
@@ -240,6 +240,9 @@ function onlineFirst(event) {
   var MINI_DB = 'tasbih-mini';
   var MINI_STORE = 'state';
   var MINI_TAG = 'tasbih-mini';
+  // علم يكتم حدث notificationclose الناتج عن إغلاق برمجي (نقرة زر
+  // تعيد الإظهار، أو نقرة جسم تفتح التطبيق) حتى لا يطفي المفتاح خطأً.
+  var miniReopening = false;
 
   function formatMiniCount(n, arabic) {
     var s = String(n);
@@ -322,6 +325,10 @@ function onlineFirst(event) {
   self.addEventListener('notificationclick', function (event) {
     if (!event.notification || event.notification.tag !== MINI_TAG) return;
     var action = event.action;
+    // إغلاق برمجي من النقرة نفسها (يعيد الإظهار أو يفتح التطبيق):
+    // اكتم حدث notificationclose التالي له، وإلا طفّى المفتاح خطأً.
+    miniReopening = true;
+    setTimeout(function () { miniReopening = false; }, 3000);
     event.notification.close();
     if (!action) {
       event.waitUntil(
@@ -356,7 +363,23 @@ function onlineFirst(event) {
                 });
               });
             })
-          ]);
+          ]).then(function () { miniReopening = false; });
+        });
+      })
+    );
+  });
+
+  // سحب الإشعار من الشريط (إغلاق من المستخدم نفسه، لا من نقرة زر):
+  // أبلغ الصفحة المفتوحة لتطفي مفتاح العائم. النقرات على الأزرار/الجسم
+  // تُكتم عبر العلم أعلاه لأنها تغلق الإشعار برمجياً ثم تعيد إظهاره
+  // أو تفتح التطبيق.
+  self.addEventListener('notificationclose', function (event) {
+    if (!event.notification || event.notification.tag !== MINI_TAG) return;
+    if (miniReopening) return;
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+        list.forEach(function (c) {
+          c.postMessage({ type: 'tasbih-mini-closed' });
         });
       })
     );
