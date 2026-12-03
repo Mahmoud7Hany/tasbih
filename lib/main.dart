@@ -2,6 +2,8 @@
 // عربي RTL فقط، بدون تسجيل دخول وبدون سيرفر. كل شيء محلي أوفلاين.
 // معالجة أخطاء عامة + شاشة ودية بدل الشاشة الحمراء.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -62,6 +64,9 @@ Future<void> main() async {
   );
   // أفعال العداد المصغر (نافذة PiP / إشعار / Media Session) تعود للمتحكم.
   mini.onAction = controller.handleMiniAction;
+  // إغلاق النافذة من الخارج (زر X / سحب الإشعار): المفتاح يرجع مقفولاً.
+  mini.onExternalClose =
+      () => unawaited(controller.handleMiniExternalClose());
   await controller.load();
 
   // الرجوع من الخلفية (visibilitychange) -> back-fill فوراً.

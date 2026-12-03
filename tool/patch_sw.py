@@ -80,6 +80,9 @@ MINI_BLOCK = """
   var MINI_DB = 'tasbih-mini';
   var MINI_STORE = 'state';
   var MINI_TAG = 'tasbih-mini';
+  // علم يكتم حدث notificationclose الناتج عن إغلاق برمجي (نقرة زر
+  // تعيد الإظهار، أو نقرة جسم تفتح التطبيق) حتى لا يطفي المفتاح خطأً.
+  var miniReopening = false;
 
   function formatMiniCount(n, arabic) {
     var s = String(n);
@@ -162,6 +165,10 @@ MINI_BLOCK = """
   self.addEventListener('notificationclick', function (event) {
     if (!event.notification || event.notification.tag !== MINI_TAG) return;
     var action = event.action;
+    // إغلاق برمجي من النقرة نفسها (يعيد الإظهار أو يفتح التطبيق):
+    // اكتم حدث notificationclose التالي له، وإلا طفّى المفتاح خطأً.
+    miniReopening = true;
+    setTimeout(function () { miniReopening = false; }, 3000);
     event.notification.close();
     if (!action) {
       event.waitUntil(
@@ -196,7 +203,23 @@ MINI_BLOCK = """
                 });
               });
             })
-          ]);
+          ]).then(function () { miniReopening = false; });
+        });
+      })
+    );
+  });
+
+  // سحب الإشعار من الشريط (إغلاق من المستخدم نفسه، لا من نقرة زر):
+  // أبلغ الصفحة المفتوحة لتطفي مفتاح العائم. النقرات على الأزرار/الجسم
+  // تُكتم عبر العلم أعلاه لأنها تغلق الإشعار برمجياً ثم تعيد إظهاره
+  // أو تفتح التطبيق.
+  self.addEventListener('notificationclose', function (event) {
+    if (!event.notification || event.notification.tag !== MINI_TAG) return;
+    if (miniReopening) return;
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+        list.forEach(function (c) {
+          c.postMessage({ type: 'tasbih-mini-closed' });
         });
       })
     );

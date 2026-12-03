@@ -278,11 +278,13 @@ class CounterController extends ChangeNotifier {
     if (value) {
       if (!settings.floatEnabled) {
         settings = settings.copyWith(floatEnabled: true);
+        _propagateSettings();
         await _persistSettings();
       }
       final err = await mini.enable(_miniSnapshot());
       if (err != null) {
         settings = settings.copyWith(floatEnabled: false);
+        _propagateSettings();
         await _persistSettings();
         notifyListeners();
         return err;
@@ -292,20 +294,27 @@ class CounterController extends ChangeNotifier {
     } else {
       await mini.disable();
       settings = settings.copyWith(floatEnabled: false);
+      _propagateSettings();
       await _persistSettings();
       notifyListeners();
       return null;
     }
   }
 
-  /// زر «عداد عائم» في شاشة العد: فتح/إغلاق النافذة (التفضيل يبقى).
+  /// زر «عداد عائم» في شاشة العد: فتح/إغلاق النافذة،
+  /// والمفتاح يعكس الحالة الفعلية (مغلق ← مقفول).
   Future<String?> toggleMini() async {
     if (mini.isOpen) {
-      await mini.disable();
-      notifyListeners();
-      return null;
+      return setFloatEnabled(false);
     }
     return setFloatEnabled(true);
+  }
+
+  /// أُغلقت النافذة العائمة من الخارج (زر X في الـ PiP أو سحب
+  /// الإشعار الثابت): المفتاح يرجع مقفولاً وتتحدث الحالة.
+  Future<void> handleMiniExternalClose() async {
+    if (!settings.floatEnabled && !mini.isOpen) return;
+    await setFloatEnabled(false);
   }
 
   /// أفعال قادمة من العداد العائم (نافذة PiP / إشعار / Media Session).

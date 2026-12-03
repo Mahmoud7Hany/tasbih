@@ -5,6 +5,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasbih_app/core/logic/mini_counter_logic.dart';
 import 'package:tasbih_app/data/models/settings.dart';
+import 'package:tasbih_app/data/services/mini_counter_service.dart';
 
 void main() {
   group('حقول إعدادات العداد المصغر', () {
@@ -176,6 +177,57 @@ void main() {
               activeMode: MiniMode.none,
               anySupported: false),
           'غير مدعوم في هذا المتصفح');
+    });
+  });
+
+  group('إغلاق النافذة من الخارج يطفي المفتاح (إصلاح 2026-12-03)', () {
+    test('نص الحالة يقرأ الإعدادات المُمرَّرة للخدمة', () {
+      final service = MiniCounterService();
+      service.updateSettings(const AppSettings(floatEnabled: true));
+      service.activeMode = MiniMode.videoPip;
+      expect(service.statusText, 'مفتوح: نافذة فيديو عائمة');
+      service.activeMode = MiniMode.none;
+      // في بيئة الاختبار (stub) لا شيء مدعوم، فالنص «غير مدعوم» —
+      // المهم أنه لم يعد «مغلق» بعد تمرير التفضيل.
+      expect(service.statusText, 'غير مدعوم في هذا المتصفح');
+      service.updateSettings(const AppSettings(floatEnabled: false));
+      expect(service.statusText, 'مغلق');
+    });
+
+    test('markClosed (زر X) ينادي onExternalClose', () {
+      final service = MiniCounterService();
+      service.activeMode = MiniMode.videoPip;
+      var called = false;
+      service.onExternalClose = () => called = true;
+      service.markClosed();
+      expect(service.activeMode, MiniMode.none);
+      expect(called, isTrue);
+    });
+
+    test('markClosed بلا وضع نشط لا ينادي شيئاً', () {
+      final service = MiniCounterService();
+      var called = false;
+      service.onExternalClose = () => called = true;
+      service.markClosed();
+      expect(called, isFalse);
+    });
+
+    test('زر «إغلاق» داخل النافذة ينادي onExternalClose', () {
+      final service = MiniCounterService();
+      service.activeMode = MiniMode.documentPip;
+      var called = false;
+      service.onExternalClose = () => called = true;
+      service.handleExternalAction('close');
+      expect(called, isTrue);
+    });
+
+    test('بلا onExternalClose: close يغلق الوضع فقط', () async {
+      final service = MiniCounterService();
+      service.activeMode = MiniMode.videoPip;
+      service.handleExternalAction('close');
+      // disable() غير متزامن (ينتظر إغلاق المتصفح أولاً).
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(service.activeMode, MiniMode.none);
     });
   });
 

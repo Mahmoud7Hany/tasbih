@@ -73,15 +73,19 @@ class WebApis {
     });
     // رسائل من الـ Service Worker (مثلاً: ضغطة +1 من الإشعار الثابت
     // بينما التطبيق مفتوح) — تُحوَّل لأفعال عداد مصغر.
+    // 'tasbih-mini-closed': سُحب الإشعار من الشريط — أغلق العائم
+    // (المفتاح يرجع مقفولاً عبر onPipClosed).
     try {
       html.window.navigator.serviceWorker?.addEventListener('message', (e) {
         try {
           final data = js_util.getProperty(e, 'data');
-          if (data != null &&
-              js_util.getProperty(data, 'type') ==
-                  'tasbih-mini-action') {
+          if (data == null) return;
+          final type = js_util.getProperty(data, 'type');
+          if (type == 'tasbih-mini-action') {
             final action = js_util.getProperty(data, 'action');
             if (action is String) onMiniAction?.call(action);
+          } else if (type == 'tasbih-mini-closed') {
+            onPipClosed?.call();
           }
         } catch (_) {}
       });

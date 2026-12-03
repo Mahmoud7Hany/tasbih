@@ -21,6 +21,12 @@ class MiniCounterService extends ChangeNotifier {
   /// 'tap' (+1)، 'undo' (-1)، 'autoToggle'، 'autoStart'، 'autoPause'.
   void Function(String action)? onAction;
 
+  /// يُستدعى عند إغلاق النافذة العائمة من الخارج (زر X في الـ PiP،
+  /// زر «إغلاق» داخل نافذة document PiP، سحب الإشعار الثابت):
+  /// المتحكم يرجّع مفتاح العائم مقفولاً وتتحدث الحالة.
+  /// لو غير مربوط (اختبارات)، نكتفي بإغلاق الوضع.
+  void Function()? onExternalClose;
+
   MiniCounterService() {
     WebApis.onMiniAction = handleExternalAction;
     WebApis.onPipClosed = markClosed;
@@ -39,18 +45,25 @@ class MiniCounterService extends ChangeNotifier {
   /// أفعال قادمة من المتصفح (نافذة PiP / إشعار / Media Session / SW).
   void handleExternalAction(String action) {
     if (action == 'close') {
-      unawaited(disable());
+      // زر «إغلاق» داخل نافذة document PiP: المفتاح يرجع مقفولاً.
+      if (onExternalClose != null) {
+        onExternalClose!();
+      } else {
+        unawaited(disable());
+      }
       return;
     }
     onAction?.call(action);
   }
 
-  /// أُغلقت نافذة الـ PiP من زر X فيها: الوضع مغلق، والتفضيل يبقى شغالاً.
+  /// أُغلقت نافذة الـ PiP من زر X فيها: الوضع مغلق،
+  /// والمفتاح يرجع مقفولاً وتتحدث الحالة (عبر onExternalClose).
   void markClosed() {
     if (activeMode == MiniMode.none) return;
     activeMode = MiniMode.none;
     WebApis.stopMiniTicker();
     notifyListeners();
+    onExternalClose?.call();
   }
 
   /// فتح العداد العائم (من ضغطة مستخدم: مفتاح الإعدادات أو زر شاشة العد).
@@ -119,8 +132,8 @@ class MiniCounterService extends ChangeNotifier {
     }
   }
 
-  /// إغلاق العداد العائم (التفضيل floatEnabled يبقى كما هو عند الإغلاق
-  /// من زر شاشة العد؛ المفتاح نفسه يغيّر التفضيل من المتحكم).
+  /// إغلاق العداد العائم (الوضع فقط؛ تغيير التفضيل floatEnabled
+  /// مسؤولية المتحكم عبر setFloatEnabled).
   Future<void> disable() async {
     if (activeMode == MiniMode.none) return;
     final wasNotification = activeMode == MiniMode.notification;
