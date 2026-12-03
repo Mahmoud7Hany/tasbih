@@ -14,10 +14,10 @@ const RESOURCES = {"canvaskit/skwasm.worker.js": "89990e8c92bcb123999aa81f7e203b
 "canvaskit/canvaskit.js.symbols": "48c83a2ce573d9692e8d970e288d75f7",
 "canvaskit/skwasm.js": "694fda5704053957c2594de355805228",
 "flutter.js": "f393d3c16b631f36852323de8e583132",
-"flutter_bootstrap.js": "da975b39b99d0450404dad5e64ebb4d0",
+"flutter_bootstrap.js": "6793b467c4638414a0de1dd5ef6856d0",
 "index.html": "81f68acd91fc3f2c59204062eaacdc70",
 "/": "81f68acd91fc3f2c59204062eaacdc70",
-"main.dart.js": "d3c983fef7c5aa2c2d86d0dac905c7af",
+"main.dart.js": "7e40cd3ed119d54193c830bd5a49802f",
 "version.json": "f6f2872eef5f0e85ab0cd1159df6c9d6",
 "assets/assets/fonts/NotoNaskhArabic-Regular.ttf": "ad3d01148a936df63dd38195d7963694",
 "assets/assets/fonts/NotoNaskhArabic-Bold.ttf": "62b087766826127c8931bfaa2c1ea70d",
@@ -233,3 +233,132 @@ function onlineFirst(event) {
     })
   );
 }
+
+/* [tasbih-mini v3] العداد المصغر: إشعار ثابت احتياطي بأزرار +1 وتشغيل/إيقاف.
+   يعمل فقط عندما يكون وضع الإشعار هو النشط؛ لا تذكيرات ولا جدولة. */
+(function () {
+  var MINI_DB = 'tasbih-mini';
+  var MINI_STORE = 'state';
+  var MINI_TAG = 'tasbih-mini';
+
+  function formatMiniCount(n, arabic) {
+    var s = String(n);
+    if (arabic === false) return s;
+    return s.replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[Number(d)]; });
+  }
+
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open(MINI_DB, 1);
+      req.onupgradeneeded = function (e) {
+        var db = e.target.result;
+        if (!db.objectStoreNames.contains(MINI_STORE)) {
+          db.createObjectStore(MINI_STORE);
+        }
+      };
+      req.onsuccess = function (e) { resolve(e.target.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+
+  function getState() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(MINI_STORE, 'readonly');
+        var req = tx.objectStore(MINI_STORE).get('current');
+        req.onsuccess = function () {
+          var value = req.result;
+          db.close();
+          if (typeof value !== 'string' || !value) { resolve(null); return; }
+          try { resolve(JSON.parse(value)); } catch (e) { resolve(null); }
+        };
+        req.onerror = function () { db.close(); reject(req.error); };
+      });
+    });
+  }
+
+  function putState(s) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(MINI_STORE, 'readwrite');
+        tx.objectStore(MINI_STORE).put(JSON.stringify(s), 'current');
+        tx.oncomplete = function () { db.close(); resolve(); };
+        tx.onerror = function () { db.close(); reject(tx.error); };
+      });
+    });
+  }
+
+  function showMini(s) {
+    var title = s.dhikrText || 'سبحة إلكترونية ذكية';
+    var body = 'العدد: ' + formatMiniCount(s.count || 0, s.useArabicDigits) +
+      (s.autoRunning ? ' • تلقائي يعمل' : '');
+    return self.registration.showNotification(title, {
+      body: body,
+      tag: MINI_TAG,
+      requireInteraction: true,
+      silent: true,
+      actions: [
+        { action: 'plus', title: '+١' },
+        { action: 'toggle', title: s.autoRunning ? 'إيقاف التلقائي' : 'تشغيل التلقائي' }
+      ],
+      data: { count: s.count || 0 }
+    });
+  }
+
+  self.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'tasbih-mini-show') {
+      event.waitUntil(putState(data).then(function () { return showMini(data); }));
+    } else if (data.type === 'tasbih-mini-hide') {
+      event.waitUntil(
+        self.registration.getNotifications({ tag: MINI_TAG }).then(function (list) {
+          list.forEach(function (n) { n.close(); });
+        })
+      );
+    }
+  });
+
+  self.addEventListener('notificationclick', function (event) {
+    if (!event.notification || event.notification.tag !== MINI_TAG) return;
+    var action = event.action;
+    event.notification.close();
+    if (!action) {
+      event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+          for (var i = 0; i < list.length; i++) {
+            if ('focus' in list[i]) return list[i].focus();
+          }
+          return self.clients.openWindow('./');
+        })
+      );
+      return;
+    }
+    event.waitUntil(
+      getState().then(function (s) {
+        if (!s) return;
+        if (action === 'plus') {
+          s.count = (s.count || 0) + 1;
+        } else if (action === 'toggle') {
+          s.autoRunning = !s.autoRunning;
+        } else {
+          return;
+        }
+        s.updatedAtMs = Date.now();
+        return putState(s).then(function () {
+          return Promise.all([
+            showMini(s),
+            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+              list.forEach(function (c) {
+                c.postMessage({
+                  type: 'tasbih-mini-action',
+                  action: action === 'plus' ? 'tap' : 'autoToggle'
+                });
+              });
+            })
+          ]);
+        });
+      })
+    );
+  });
+})();
